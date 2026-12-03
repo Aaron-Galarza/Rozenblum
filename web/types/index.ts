@@ -84,7 +84,7 @@ export type EditableModule = {
 export type ProfesorTab = "dashboard" | "course";
 export type SortDir = "asc" | "desc";
 
-export type AdminSection = "dashboard" | "profesores" | "alumnos" | "cursos" | "pagos" | "consultas" | "reportes";
+export type AdminSection = "dashboard" | "profesores" | "alumnos" | "cursos" | "pagos" | "consultas" | "reportes" | "equipo" | "areas";
 
 export type Order = {
   id: string;

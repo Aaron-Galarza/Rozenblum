@@ -2,8 +2,7 @@
 
 import { useEffect, useId, useState } from "react";
 import { useRouter } from "next/navigation";
-import type { CourseDTO, CourseDetailDTO, HomeContentDTO } from "@rozenblum/shared";
-import type { PracticeArea } from "../types";
+import type { CourseDTO, CourseDetailDTO, HomeContentDTO, PracticeAreaDTO } from "@rozenblum/shared";
 import { IconArrowUpRight, IconBriefcase, IconBuilding, IconClose, IconDoc, IconExternal, IconFamily, IconInstagram, IconMail, IconMapPin, IconPhone, IconShield, IconWhatsApp } from "../components/icons";
 import LandingFooter from "../components/layout/LandingFooter";
 import { ApiClientError, apiFetch, errorMessage } from "../lib/api";
@@ -22,7 +21,7 @@ const AREA_ICONS = {
   building: <IconBuilding />,
 };
 
-function Modal({ area, onClose, onContact }: { area: PracticeArea; onClose: () => void; onContact: () => void }) {
+function Modal({ area, onClose }: { area: PracticeAreaDTO; onClose: () => void }) {
   const titleId = useId();
   const dialogRef = useModalA11y<HTMLDivElement>(onClose);
   return (
@@ -50,8 +49,8 @@ function Modal({ area, onClose, onContact }: { area: PracticeArea; onClose: () =
           </button>
         </div>
         <div className="space-y-6 p-5 sm:p-8">
-          {area.casos.map(({ q, a }) => (
-            <div key={q} className="space-y-2">
+          {area.casos.length === 0 ? <p className="rounded bg-[#FAF8F5] p-4 text-sm leading-relaxed text-[#5b6780]">No hay casos comunes publicados para esta área por el momento. Podés consultar al Estudio para recibir orientación.</p> : area.casos.map(({ id, q, a }) => (
+            <div key={id} className="space-y-2">
               <div className="flex gap-3 items-start">
                 <div className="flex-shrink-0 w-1.5 h-1.5 mt-2 rounded-full" style={{ backgroundColor: "#B58A43" }} />
                 <p className="text-lg font-medium" style={{ color: "#173B6C", fontFamily: "'Cormorant Garamond', serif" }}>{q}</p>
@@ -62,13 +61,15 @@ function Modal({ area, onClose, onContact }: { area: PracticeArea; onClose: () =
         </div>
         <div className="px-5 pb-5 sm:px-8 sm:pb-8">
           <div className="h-px mb-6" style={{ backgroundColor: "rgba(23,59,108,0.1)" }} />
-          <button
-            onClick={onContact}
-            className="w-full py-4 text-sm font-medium tracking-widest hover:brightness-110 active:scale-95 transition-all duration-200"
+          <a
+            href={`${INSTITUTIONAL.whatsappHref}?text=${encodeURIComponent(`Hola, quisiera consultar por el área de ${area.title}.`)}`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="block w-full py-4 text-center text-sm font-medium tracking-widest transition-all duration-200 hover:brightness-110 active:scale-95"
             style={{ backgroundColor: "#B58A43", color: "#FAF8F5", letterSpacing: "0.12em" }}
           >
             CONTACTAR A UN ABOGADO
-          </button>
+          </a>
         </div>
       </div>
     </div>
@@ -82,7 +83,7 @@ export default function LandingPage() {
   const [courses, setCourses] = useState<CourseDTO[]>([]);
   const [contentError, setContentError] = useState("");
   const [menuOpen, setMenuOpen] = useState(false);
-  const [activeModal, setActiveModal] = useState<PracticeArea | null>(null);
+  const [activeModal, setActiveModal] = useState<PracticeAreaDTO | null>(null);
   const [formData, setFormData] = useState({ name: "", email: "", message: "" });
   const [contactStatus, setContactStatus] = useState<{
     type: "idle" | "loading" | "success" | "error";
@@ -119,10 +120,7 @@ export default function LandingPage() {
     };
   }, [menuOpen]);
 
-  const practiceAreas: PracticeArea[] = (homeContent?.practiceAreas ?? []).map((area) => ({
-    ...area,
-    icon: AREA_ICONS[area.icon],
-  }));
+  const practiceAreas: PracticeAreaDTO[] = homeContent?.practiceAreas ?? [];
   const team = homeContent?.team ?? [];
 
   const scrollTo = (id: string) => {
@@ -156,7 +154,6 @@ export default function LandingPage() {
         <Modal
           area={activeModal}
           onClose={() => setActiveModal(null)}
-          onContact={() => { setActiveModal(null); scrollTo("contacto"); }}
         />
       )}
 
@@ -266,15 +263,15 @@ export default function LandingPage() {
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
             {contentError && <p role="alert" className="mb-6 text-sm" style={{ color: "#72132C" }}>No se pudo cargar el contenido: {contentError}</p>}
             {practiceAreas.map((area) => (
-              <div key={area.title} className="group flex flex-col gap-4 p-5 transition-all duration-300 hover:-translate-y-1 hover:shadow-2xl sm:gap-5 sm:p-7" style={{ backgroundColor: "#173B6C" }}>
-                <div style={{ color: "#B58A43" }} className="transition-transform duration-300 group-hover:scale-110">{area.icon}</div>
+              <div key={area.id} className="group flex min-w-0 flex-col gap-4 p-5 transition-all duration-300 hover:-translate-y-1 hover:shadow-2xl sm:gap-5 sm:p-7" style={{ backgroundColor: "#173B6C" }}>
+                <div style={{ color: "#B58A43" }} className="transition-transform duration-300 group-hover:scale-110">{AREA_ICONS[area.icon]}</div>
                 <div className="flex-1 space-y-2">
                   <h3 className="text-xl font-medium leading-snug" style={{ color: "#FAF8F5", fontFamily: "'Cormorant Garamond', serif" }}>{area.title}</h3>
                   <p className="text-xs leading-relaxed" style={{ color: "rgba(250,248,245,0.55)" }}>{area.desc}</p>
                 </div>
                 <div className="mt-auto">
                   <div className="h-px mb-4" style={{ backgroundColor: "rgba(181,138,67,0.3)" }} />
-                  <button onClick={() => setActiveModal(area)} className="flex items-center gap-1.5 text-xs font-medium tracking-wide hover:gap-2.5 transition-all duration-200" style={{ color: "#B58A43" }}>
+                  <button onClick={() => setActiveModal(area)} aria-haspopup="dialog" className="flex min-h-11 items-center gap-1.5 text-left text-xs font-medium tracking-wide hover:gap-2.5 transition-all duration-200" style={{ color: "#B58A43" }}>
                     Ver casos comunes
                     <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" className="w-3.5 h-3.5"><path d="M3 8h10M9 4l4 4-4 4" /></svg>
                   </button>
@@ -399,15 +396,15 @@ export default function LandingPage() {
           </div>
           <div className="grid grid-cols-2 gap-5 sm:gap-8 lg:grid-cols-4 lg:gap-12">
             {team.map((m) => (
-              <div key={m.name} className="flex flex-col items-center text-center group">
+              <div key={m.id} className="flex flex-col items-center text-center group">
                 <div className="relative mb-5">
-                  <div className="h-24 w-24 overflow-hidden rounded-full border-4 transition-all duration-300 sm:h-32 sm:w-32 lg:h-44 lg:w-44" style={{ borderColor: "rgba(23,59,108,0.12)" }}>
-                    <img src={optimizedImage(m.img, 640)} srcSet={responsiveImageSet(m.img)} sizes="(max-width: 640px) 80vw, 25vw" alt={m.name} loading="lazy" className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105" />
+                  <div className="flex h-24 w-24 items-center justify-center overflow-hidden rounded-full border-4 bg-white transition-all duration-300 sm:h-32 sm:w-32 lg:h-44 lg:w-44" style={{ borderColor: "rgba(23,59,108,0.12)" }}>
+                    {m.img ? <img src={optimizedImage(m.img, 640)} srcSet={responsiveImageSet(m.img)} sizes="(max-width: 640px) 80vw, 25vw" alt={`${m.title ? `${m.title} ` : ""}${m.name}`} loading="lazy" className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105" /> : <span aria-hidden="true" className="font-serif text-4xl text-[#B58A43] sm:text-5xl">{m.name.trim().charAt(0).toUpperCase()}</span>}
                   </div>
                   <div className="absolute -bottom-2 left-1/2 -translate-x-1/2 w-8 h-0.5" style={{ backgroundColor: "#B58A43" }} />
                 </div>
-                <h3 className="text-lg font-medium mt-3" style={{ color: "#173B6C", fontFamily: "'Cormorant Garamond', serif" }}>{m.name}</h3>
-                <p className="text-xs tracking-wide mt-1.5" style={{ color: "#B58A43" }}>{m.role}</p>
+                <h3 className="mt-3 text-lg font-medium" style={{ color: "#173B6C", fontFamily: "'Cormorant Garamond', serif" }}>{m.title && `${m.title} `}{m.name}</h3>
+                <p className="mt-1.5 text-xs tracking-wide" style={{ color: "#B58A43" }}>{m.role}{m.specialty && <><span aria-hidden="true"> · </span>{m.specialty}</>}</p>
               </div>
             ))}
           </div>

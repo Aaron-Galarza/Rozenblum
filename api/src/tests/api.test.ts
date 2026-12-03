@@ -19,6 +19,7 @@ import { setPaymentGatewayForTests, type PaymentSnapshot } from "../services/mer
 import { applyOrderTransition } from "../services/order-transitions.js";
 import { listStudentEnrollments } from "../services/classroom.js";
 import { checkout as checkoutService } from "../services/checkout.js";
+import { getManageableHome } from "../services/home.js";
 import { archiveExpiredCourse } from "../services/course-archive.js";
 import { api, startTestServer, type TestServer } from "./helpers.js";
 
@@ -40,8 +41,8 @@ const repositories = createMockRepositories({
       aboutParagraphs: ["Contenido institucional de prueba."],
       footerTagline: "Estudio de prueba",
     },
-    team: [{ name: "Test profesor", role: "Docente", img: "https://example.test/team.jpg" }],
-    practiceAreas: [{ title: "Derecho", desc: "Área de prueba", icon: "briefcase", casos: [] }],
+    team: [{ id: "team_test", name: "Test profesor", title: "", role: "Docente", specialty: "", img: "https://example.test/team.jpg", order: 0, visible: true, createdAt: "2026-01-01T00:00:00.000Z", updatedAt: "2026-01-01T00:00:00.000Z" }],
+    practiceAreas: [{ id: "area_test", title: "Derecho", desc: "Área de prueba", icon: "briefcase", order: 0, visible: true, createdAt: "2026-01-01T00:00:00.000Z", updatedAt: "2026-01-01T00:00:00.000Z", casos: [] }],
   },
 });
 
@@ -277,6 +278,140 @@ test("home content uses the injected repository and keeps the fixed brand withou
   }
 });
 
+test("legacy home migration preserves existing team photos and practice/case content without reseeding", async () => {
+  const previous = await repositories.home.get();
+  const legacy = {
+    key: "home" as const,
+    brand: { locationLabel: "Localización conservada", foundedYear: "2004", heroImage: BRAND_HERO_URL, metrics: [], aboutParagraphs: ["Texto existente"], footerTagline: "" },
+    team: [{ name: "Profesional existente", role: "Socia", img: "https://example.test/existing-portrait.jpg" }],
+    practiceAreas: [{ title: "Derecho existente", desc: "Descripción existente.", icon: "family" as const, casos: [{ q: "Pregunta existente?", a: "Respuesta existente." }] }],
+  } as unknown as NonNullable<typeof previous>;
+  try {
+    await repositories.home.save(legacy);
+    const migrated = await getManageableHome(repositories);
+    assert.equal(migrated.brand.locationLabel, "Localización conservada");
+    assert.equal(migrated.brand.aboutParagraphs[0], "Texto existente");
+    assert.equal(migrated.team[0]?.name, "Profesional existente");
+    assert.equal(migrated.team[0]?.img, "https://example.test/existing-portrait.jpg");
+    assert.equal(migrated.team[0]?.role, "Socia");
+    assert.ok(migrated.team[0]?.id);
+    assert.equal(migrated.practiceAreas[0]?.title, "Derecho existente");
+    assert.equal(migrated.practiceAreas[0]?.casos[0]?.q, "Pregunta existente?");
+    const saved = await repositories.home.get();
+    assert.equal(saved?.team[0]?.id, migrated.team[0]?.id);
+    assert.equal(saved?.practiceAreas[0]?.casos[0]?.id, migrated.practiceAreas[0]?.casos[0]?.id);
+    await repositories.home.saveTeam([{ ...migrated.team[0]!, role: "Cargo editado desde administración" }]);
+    assert.equal((await getManageableHome(repositories)).team[0]?.role, "Cargo editado desde administración");
+  } finally {
+    if (previous) await repositories.home.save(previous);
+  }
+});
+
+test("admin manages team members and public home exposes only visible ordered entries", async () => {
+  const adminToken = await login("admin", adminEmail);
+  const teacherToken = await login("profesor", teacherEmail);
+  const unauthorized = await api(server.baseUrl, "/api/admin/team-members", {
+    method: "POST", body: JSON.stringify({ name: "Integrante de prueba", title: "Dra.", role: "Socia", specialty: "Civil", order: 2, visible: true }),
+  });
+  assert.equal(unauthorized.status, 401);
+  const forbiddenResponse = await api(server.baseUrl, "/api/admin/team-members", {
+    method: "POST", token: teacherToken,
+    body: JSON.stringify({ name: "Integrante de prueba", title: "Dra.", role: "Socia", specialty: "Civil", order: 2, visible: true }),
+  });
+  assert.equal(forbiddenResponse.status, 403);
+
+  const created = await api<{ data: { id: string } }>(server.baseUrl, "/api/admin/team-members", {
+    method: "POST", token: adminToken,
+    body: JSON.stringify({ name: "Integrante de prueba", title: "Dra.", role: "Socia", specialty: "Civil", img: "https://res.cloudinary.com/test-cloud/image/upload/v1/Rozenblum/professors/team-test.jpg", order: 3, visible: true }),
+  });
+  assert.equal(created.status, 201);
+  const id = created.body.data.id;
+  const duplicate = await api(server.baseUrl, "/api/admin/team-members", {
+    method: "POST", token: adminToken,
+    body: JSON.stringify({ name: "Integrante de prueba", title: "Dra.", role: "Socia", specialty: "Civil", order: 4, visible: true }),
+  });
+  assert.equal(duplicate.status, 409);
+  const update = await api(server.baseUrl, `/api/admin/team-members/${id}`, {
+    method: "PATCH", token: adminToken,
+    body: JSON.stringify({ name: "Integrante Editado", title: "Abg.", role: "Directora", specialty: "Laboral", order: 0, visible: true }),
+  });
+  assert.equal(update.status, 200);
+  const visibleHome = await api<{ data: { team: { id: string; name: string }[] } }>(server.baseUrl, "/api/content/home");
+  assert.ok(visibleHome.body.data.team.some((member) => member.id === id && member.name === "Integrante Editado"));
+  const hide = await api(server.baseUrl, `/api/admin/team-members/${id}`, {
+    method: "PATCH", token: adminToken,
+    body: JSON.stringify({ name: "Integrante Editado", title: "Abg.", role: "Directora", specialty: "Laboral", order: 0, visible: false }),
+  });
+  assert.equal(hide.status, 200);
+  const hiddenHome = await api<{ data: { team: { id: string }[] } }>(server.baseUrl, "/api/content/home");
+  assert.equal(hiddenHome.body.data.team.some((member) => member.id === id), false);
+  const adminList = await api<{ data: { id: string; visible: boolean }[] }>(server.baseUrl, "/api/admin/team-members", { token: adminToken });
+  assert.ok(adminList.body.data.some((member) => member.id === id && !member.visible));
+  const deleted = await api(server.baseUrl, `/api/admin/team-members/${id}`, { method: "DELETE", token: adminToken });
+  assert.equal(deleted.status, 204);
+  const afterDelete = await api<{ data: { team: { id: string }[] } }>(server.baseUrl, "/api/content/home");
+  assert.equal(afterDelete.body.data.team.some((member) => member.id === id), false);
+});
+
+test("admin persists practice areas and CRUD/reordering of their common cases", async () => {
+  const adminToken = await login("admin", adminEmail);
+  const created = await api<{ data: { id: string; casos: { id: string }[] } }>(server.baseUrl, "/api/admin/practice-areas", {
+    method: "POST", token: adminToken,
+    body: JSON.stringify({ title: "Área aislada", desc: "Descripción editable de prueba.", icon: "shield", order: 5, visible: true, casos: [
+      { id: "case-test-1", q: "Pregunta de prueba uno", a: "Explicación de prueba uno.", order: 0 },
+      { id: "case-test-2", q: "Pregunta de prueba dos", a: "Explicación de prueba dos.", order: 1 },
+      { id: "case-test-3", q: "Pregunta de prueba tres", a: "Explicación de prueba tres.", order: 2 },
+    ] }),
+  });
+  assert.equal(created.status, 201);
+  const id = created.body.data.id;
+  const update = await api(server.baseUrl, `/api/admin/practice-areas/${id}`, {
+    method: "PATCH", token: adminToken,
+    body: JSON.stringify({ title: "Área aislada editada", desc: "Descripción revisada de prueba.", icon: "building", order: 0, visible: true, casos: [
+      { id: "case-test-3", q: "Pregunta de prueba tres editada", a: "Explicación de prueba tres.", order: 0 },
+      { id: "case-test-1", q: "Pregunta de prueba uno", a: "Explicación de prueba uno.", order: 1 },
+    ] }),
+  });
+  assert.equal(update.status, 200);
+  const adminAreas = await api<{ data: { id: string; order: number }[] }>(server.baseUrl, "/api/admin/practice-areas", { token: adminToken });
+  const orderedIds = adminAreas.body.data.filter((area) => area.order === 0).map((area) => area.id);
+  assert.ok(orderedIds.indexOf(id) < orderedIds.indexOf("area_test"));
+  const hideArea = await api(server.baseUrl, `/api/admin/practice-areas/${id}`, {
+    method: "PATCH", token: adminToken,
+    body: JSON.stringify({ title: "Área aislada editada", desc: "Descripción revisada de prueba.", icon: "building", order: 0, visible: false, casos: [
+      { id: "case-test-3", q: "Pregunta de prueba tres editada", a: "Explicación de prueba tres.", order: 0 },
+      { id: "case-test-1", q: "Pregunta de prueba uno", a: "Explicación de prueba uno.", order: 1 },
+    ] }),
+  });
+  assert.equal(hideArea.status, 200);
+  const hiddenAreaHome = await api<{ data: { practiceAreas: { id: string }[] } }>(server.baseUrl, "/api/content/home");
+  assert.equal(hiddenAreaHome.body.data.practiceAreas.some((area) => area.id === id), false);
+  assert.ok((await api<{ data: { id: string; visible: boolean }[] }>(server.baseUrl, "/api/admin/practice-areas", { token: adminToken })).body.data.some((area) => area.id === id && !area.visible));
+  const showArea = await api(server.baseUrl, `/api/admin/practice-areas/${id}`, {
+    method: "PATCH", token: adminToken,
+    body: JSON.stringify({ title: "Área aislada editada", desc: "Descripción revisada de prueba.", icon: "building", order: 0, visible: true, casos: [
+      { id: "case-test-3", q: "Pregunta de prueba tres editada", a: "Explicación de prueba tres.", order: 0 },
+      { id: "case-test-1", q: "Pregunta de prueba uno", a: "Explicación de prueba uno.", order: 1 },
+    ] }),
+  });
+  assert.equal(showArea.status, 200);
+  const publicHome = await api<{ data: { practiceAreas: { id: string; title: string; icon: string; casos: { id: string; q: string; order: number }[] }[] } }>(server.baseUrl, "/api/content/home");
+  const publicArea = publicHome.body.data.practiceAreas.find((area) => area.id === id);
+  assert.equal(publicArea?.title, "Área aislada editada");
+  assert.equal(publicArea?.icon, "building");
+  assert.deepEqual(publicArea?.casos.map(({ id: caseId }) => caseId), ["case-test-3", "case-test-1"]);
+  assert.deepEqual(publicArea?.casos.map(({ order }) => order), [0, 1]);
+  const invalidIcon = await api(server.baseUrl, `/api/admin/practice-areas/${id}`, {
+    method: "PATCH", token: adminToken,
+    body: JSON.stringify({ title: "Área aislada editada", desc: "Descripción revisada de prueba.", icon: "<script>", order: 0, visible: true, casos: [] }),
+  });
+  assert.equal(invalidIcon.status, 400);
+  const remove = await api(server.baseUrl, `/api/admin/practice-areas/${id}`, { method: "DELETE", token: adminToken });
+  assert.equal(remove.status, 204);
+  const afterDelete = await api<{ data: { practiceAreas: { id: string }[] } }>(server.baseUrl, "/api/content/home");
+  assert.equal(afterDelete.body.data.practiceAreas.some((area) => area.id === id), false);
+});
+
 test("latest course endpoint ignores drafts and exposes only public information", async () => {
   const newer = await repositories.courses.create({
     title: "Newest published course", description: "A public course.", priceCents: 75000,
@@ -308,6 +443,7 @@ test("image gallery requires authentication and restricts folder and file types"
   assert.equal(detectImageFormat(Buffer.from("<svg onload=alert(1)>")), null);
   assert.equal((await api(server.baseUrl, "/api/media/courses")).status, 401);
   const teacherToken = await login("profesor", teacherEmail);
+  const adminToken = await login("admin", adminEmail);
   assert.equal((await api(server.baseUrl, "/api/media/brand", { token: teacherToken })).status, 400);
   const invalid = await fetch(`${server.baseUrl}/api/media/courses`, {
     method: "POST",
@@ -333,13 +469,17 @@ test("image gallery requires authentication and restricts folder and file types"
     const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
     if (url.startsWith("https://api.cloudinary.com/v1_1/test-cloud/image/upload")) {
       const body = init?.body as FormData;
-      assert.equal(body.get("asset_folder"), "Rozenblum/courses");
+      const folder = String(body.get("asset_folder"));
+      assert.ok(["Rozenblum/courses", "Rozenblum/professors"].includes(folder));
       assert.equal(body.get("use_asset_folder_as_public_id_prefix"), "true");
-      return new Response(JSON.stringify(asset), { status: 200, headers: { "content-type": "application/json" } });
+      const folderAsset = { ...asset, public_id: `${folder}/test-asset`, secure_url: asset.secure_url.replace("Rozenblum/courses", folder), asset_folder: folder };
+      return new Response(JSON.stringify(folderAsset), { status: 200, headers: { "content-type": "application/json" } });
     }
     if (url.startsWith("https://api.cloudinary.com/v1_1/test-cloud/resources/by_asset_folder")) {
-      assert.equal(new URL(url).searchParams.get("asset_folder"), "Rozenblum/courses");
-      return new Response(JSON.stringify({ resources: [asset] }), { status: 200, headers: { "content-type": "application/json" } });
+      const folder = new URL(url).searchParams.get("asset_folder");
+      assert.ok(["Rozenblum/courses", "Rozenblum/professors"].includes(folder ?? ""));
+      const folderAsset = { ...asset, public_id: `${folder}/test-asset`, secure_url: asset.secure_url.replace("Rozenblum/courses", folder!), asset_folder: folder! };
+      return new Response(JSON.stringify({ resources: [folderAsset] }), { status: 200, headers: { "content-type": "application/json" } });
     }
     return originalFetch(input, init);
   };
@@ -357,6 +497,15 @@ test("image gallery requires authentication and restricts folder and file types"
     );
     assert.equal(gallery.status, 200);
     assert.deepEqual(gallery.body.data.images.map((image) => image.url), [asset.secure_url]);
+    assert.equal((await api(server.baseUrl, "/api/media/professors", { token: teacherToken })).status, 403);
+    const uploadedPortrait = await fetch(`${server.baseUrl}/api/media/professors`, {
+      method: "POST",
+      headers: { "content-type": "image/png", authorization: `Bearer ${adminToken}` },
+      body: Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
+    });
+    assert.equal(uploadedPortrait.status, 201);
+    const portrait = await uploadedPortrait.json() as { data: { url: string } };
+    assert.match(portrait.data.url, /Rozenblum\/professors\//);
   } finally {
     globalThis.fetch = originalFetch;
   }

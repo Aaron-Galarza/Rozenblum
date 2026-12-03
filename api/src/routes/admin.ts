@@ -5,6 +5,8 @@ import {
   adminUserSchema,
   coursePayloadSchema,
   orderStatusSchema,
+  practiceAreaInputSchema,
+  teamMemberInputSchema,
 } from "@rozenblum/shared";
 import { requireAuth, requireRole } from "../middleware/auth.js";
 import { badRequest, sendData, sendPaginated } from "../lib/http.js";
@@ -32,6 +34,11 @@ import {
 } from "../services/courses.js";
 import { countContacts, listContacts } from "../services/contact.js";
 import { listArchivedCourses } from "../services/course-archive.js";
+import {
+  createPracticeArea, createTeamMember, deletePracticeArea, deleteTeamMember,
+  listPracticeAreas, listTeamMembers, updatePracticeArea, updateTeamMember,
+} from "../services/home-admin.js";
+import { assertManagedImageUrl } from "../services/media.js";
 import {
   asyncRoute,
   numericParam,
@@ -65,6 +72,39 @@ adminRouter.get(
     sendData(res, overview);
   }),
 );
+
+adminRouter.get("/team-members", asyncRoute(async (_req, res) => {
+  sendData(res, await listTeamMembers());
+}));
+adminRouter.post("/team-members", asyncRoute(async (req, res) => {
+  const input = parseBody(teamMemberInputSchema, req.body);
+  if (input.img) assertManagedImageUrl(input.img, "professors");
+  sendData(res, await createTeamMember(input), 201);
+}));
+adminRouter.patch("/team-members/:id", asyncRoute(async (req, res) => {
+  const input = parseBody(teamMemberInputSchema, req.body);
+  const current = (await listTeamMembers()).find((member) => member.id === req.params.id);
+  if (input.img && input.img !== current?.img) assertManagedImageUrl(input.img, "professors");
+  sendData(res, await updateTeamMember(req.params.id, input));
+}));
+adminRouter.delete("/team-members/:id", asyncRoute(async (req, res) => {
+  await deleteTeamMember(req.params.id);
+  res.status(204).end();
+}));
+
+adminRouter.get("/practice-areas", asyncRoute(async (_req, res) => {
+  sendData(res, await listPracticeAreas());
+}));
+adminRouter.post("/practice-areas", asyncRoute(async (req, res) => {
+  sendData(res, await createPracticeArea(parseBody(practiceAreaInputSchema, req.body)), 201);
+}));
+adminRouter.patch("/practice-areas/:id", asyncRoute(async (req, res) => {
+  sendData(res, await updatePracticeArea(req.params.id, parseBody(practiceAreaInputSchema, req.body)));
+}));
+adminRouter.delete("/practice-areas/:id", asyncRoute(async (req, res) => {
+  await deletePracticeArea(req.params.id);
+  res.status(204).end();
+}));
 
 adminRouter.get(
   "/enrollments",

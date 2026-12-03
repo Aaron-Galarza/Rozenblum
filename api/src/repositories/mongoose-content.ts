@@ -28,6 +28,15 @@ export function createMongooseContentRepositories() {
       const doc = await HomeContentModel.findOne({ key: "home" }).select("-_id").lean().exec();
       return doc ?? null;
     },
+    async save(content) {
+      await HomeContentModel.replaceOne({ key: "home" }, content, { upsert: true }).exec();
+    },
+    async saveTeam(team) {
+      await HomeContentModel.updateOne({ key: "home" }, { $set: { team } }).exec();
+    },
+    async savePracticeAreas(areas) {
+      await HomeContentModel.updateOne({ key: "home" }, { $set: { practiceAreas: areas } }).exec();
+    },
   };
   return { contacts, home };
 }

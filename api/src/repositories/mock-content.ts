@@ -21,6 +21,17 @@ export function createMockContentRepositories(db: Memory) {
     async get() {
       return db.homeContent ? clone(db.homeContent) : null;
     },
+    async save(content) {
+      db.homeContent = clone(content);
+    },
+    async saveTeam(team) {
+      if (!db.homeContent) return;
+      db.homeContent.team = clone(team);
+    },
+    async savePracticeAreas(areas) {
+      if (!db.homeContent) return;
+      db.homeContent.practiceAreas = clone(areas);
+    },
   };
   return { contacts, home };
 }

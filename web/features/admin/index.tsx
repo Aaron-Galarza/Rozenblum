@@ -18,6 +18,8 @@ import CursosSection from "./sections/CursosSection";
 import PagosSection from "./sections/PagosSection";
 import ConsultasSection from "./sections/ConsultasSection";
 import ReportesSection from "./sections/ReportesSection";
+import EquipoSection from "./sections/EquipoSection";
+import AreasSection from "./sections/AreasSection";
 
 export default function AdminView() {
   const router = useRouter();
@@ -149,6 +151,8 @@ export default function AdminView() {
                   }}
                 />
               )}
+              {section === "equipo" && <EquipoSection />}
+              {section === "areas" && <AreasSection />}
               {section === "alumnos" && (
                 <AlumnosSection
                   alumnos={overview.alumnos}

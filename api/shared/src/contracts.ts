@@ -394,14 +394,63 @@ export type HomeContentDTO = {
     aboutParagraphs: string[];
     footerTagline: string;
   };
-  team: { name: string; role: string; img: string; userId?: string }[];
-  practiceAreas: {
-    title: string;
-    desc: string;
-    icon: "briefcase" | "family" | "shield" | "doc" | "building";
-    casos: { q: string; a: string }[];
-  }[];
+  team: TeamMemberDTO[];
+  practiceAreas: PracticeAreaDTO[];
 };
+
+export type TeamMemberDTO = {
+  id: string;
+  name: string;
+  title: string;
+  role: string;
+  specialty: string;
+  img?: string;
+  order: number;
+  visible: boolean;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export const practiceAreaIconSchema = z.enum(["briefcase", "family", "shield", "doc", "building"]);
+export type PracticeAreaIcon = z.infer<typeof practiceAreaIconSchema>;
+export type PracticeCaseDTO = { id: string; q: string; a: string; order: number };
+export type PracticeAreaDTO = {
+  id: string;
+  title: string;
+  desc: string;
+  icon: PracticeAreaIcon;
+  order: number;
+  visible: boolean;
+  createdAt: string;
+  updatedAt: string;
+  casos: PracticeCaseDTO[];
+};
+
+export const teamMemberInputSchema = z.object({
+  name: z.string().trim().min(3).max(120),
+  title: z.string().trim().max(40).default(""),
+  role: z.string().trim().min(2).max(120),
+  specialty: z.string().trim().max(160).default(""),
+  img: z.string().trim().url().max(2048).optional().or(z.literal("")),
+  order: z.number().int().min(0).max(10000),
+  visible: z.boolean(),
+}).strict();
+export const practiceCaseSchema = z.object({
+  id: z.string().trim().min(1).max(100).optional(),
+  q: z.string().trim().min(3).max(240),
+  a: z.string().trim().min(3).max(3000),
+  order: z.number().int().min(0).max(10000),
+}).strict();
+export const practiceAreaInputSchema = z.object({
+  title: z.string().trim().min(3).max(120),
+  desc: z.string().trim().min(3).max(500),
+  icon: practiceAreaIconSchema,
+  order: z.number().int().min(0).max(10000),
+  visible: z.boolean(),
+  casos: z.array(practiceCaseSchema).max(100),
+}).strict();
+export type TeamMemberInputDTO = z.infer<typeof teamMemberInputSchema>;
+export type PracticeAreaInputDTO = z.infer<typeof practiceAreaInputSchema>;
 
 export const contactSchema = z.object({
   name: z.string().trim().min(3).max(120),

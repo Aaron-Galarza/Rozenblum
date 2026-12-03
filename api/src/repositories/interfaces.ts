@@ -236,6 +236,9 @@ export interface AdminEventRepository {
 
 export interface HomeRepository {
   get(): Promise<HomeContentDTO | null>;
+  save(content: HomeContentDTO): Promise<void>;
+  saveTeam(team: HomeContentDTO["team"]): Promise<void>;
+  savePracticeAreas(areas: HomeContentDTO["practiceAreas"]): Promise<void>;
 }
 
 export type Repositories = {

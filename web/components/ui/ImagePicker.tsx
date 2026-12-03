@@ -1,8 +1,10 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { apiFetch, errorMessage, uploadGalleryImage, type GalleryImage, type GalleryPage, type ImageCategory } from "../../lib/api";
-import { optimizedImage, responsiveImageSet } from "../../lib/images";
+import { optimizedImage } from "../../lib/images";
+import ImageCropDialog, { type ImageCropShape } from "./ImageCropDialog";
+import ImageGalleryGrid from "./ImageGalleryGrid";
 
 type ImagePickerProps = {
   category: ImageCategory;
@@ -12,81 +14,126 @@ type ImagePickerProps = {
   onUploadStateChange?: (busy: boolean) => void;
 };
 
+const MAX_SOURCE_BYTES = 8 * 1024 * 1024;
+const ACCEPTED_IMAGE_TYPES = ["image/png", "image/jpeg", "image/webp", "image/avif"];
+
 export default function ImagePicker({ category, label, value, onChange, onUploadStateChange }: ImagePickerProps) {
-  const [open, setOpen] = useState(false);
+  const [galleryOpen, setGalleryOpen] = useState(false);
   const [images, setImages] = useState<GalleryImage[]>([]);
-  const [cursor, setCursor] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [nextCursor, setNextCursor] = useState<string | null>(null);
+  const [galleryLoading, setGalleryLoading] = useState(false);
+  const [galleryError, setGalleryError] = useState("");
+  const [uploading, setUploading] = useState(false);
+  const [cropSource, setCropSource] = useState("");
+  const [cropFileName, setCropFileName] = useState("imagen");
   const [error, setError] = useState("");
+  const inputId = useId();
   const inputRef = useRef<HTMLInputElement>(null);
 
-  const load = async (next?: string) => {
-    setBusy(true);
-    setError("");
+  useEffect(() => () => {
+    if (cropSource.startsWith("blob:")) URL.revokeObjectURL(cropSource);
+  }, [cropSource]);
+
+  const loadGallery = async (cursor?: string) => {
+    setGalleryLoading(true);
+    setGalleryError("");
     try {
-      const page = await apiFetch<GalleryPage>(`/api/media/${category}${next ? `?cursor=${encodeURIComponent(next)}` : ""}`, { auth: true });
-      setImages((previous) => next ? [...previous, ...page.images] : page.images);
-      setCursor(page.nextCursor);
+      const page = await apiFetch<GalleryPage>(`/api/media/${category}${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ""}`, { auth: true });
+      setImages((current) => cursor ? [...current, ...page.images] : page.images);
+      setNextCursor(page.nextCursor);
     } catch (cause) {
-      setError(errorMessage(cause));
+      setGalleryError(errorMessage(cause));
     } finally {
-      setBusy(false);
+      setGalleryLoading(false);
     }
   };
 
   useEffect(() => {
-    if (open) void load();
-    // A new gallery is loaded only when its panel opens or its category changes.
+    if (!galleryOpen) return;
+    setImages([]);
+    setNextCursor(null);
+    void loadGallery();
+    // Only fetch when opening the gallery or switching storage folders.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, category]);
+  }, [galleryOpen, category]);
 
-  const upload = async (file?: File) => {
-    if (!file) return;
-    onUploadStateChange?.(true);
-    setBusy(true);
+  const openCrop = (source: string, fileName = "imagen") => {
     setError("");
+    setCropFileName(fileName);
+    setCropSource(source);
+  };
+
+  const chooseFile = (file?: File) => {
+    if (!file) return;
+    if (!ACCEPTED_IMAGE_TYPES.includes(file.type) || file.size === 0 || file.size > MAX_SOURCE_BYTES) {
+      setError("Elegí una imagen PNG, JPEG, WebP o AVIF de hasta 8 MB.");
+      return;
+    }
+    openCrop(URL.createObjectURL(file), file.name);
+  };
+
+  const cancelCrop = () => {
+    setCropSource("");
+    if (inputRef.current) inputRef.current.value = "";
+  };
+
+  const uploadCrop = async (blob: Blob) => {
+    setUploading(true);
+    onUploadStateChange?.(true);
     try {
-      const image = await uploadGalleryImage(category, file);
-      setImages((previous) => [image, ...previous]);
-      onChange(image.url);
-    } catch (cause) {
-      setError(errorMessage(cause));
+      const filename = cropFileName.replace(/\.[^.]+$/, "") || "imagen";
+      const file = new File([blob], `${filename}-recortada.jpg`, { type: "image/jpeg", lastModified: Date.now() });
+      const uploaded = await uploadGalleryImage(category, file);
+      setImages((current) => [uploaded, ...current.filter((image) => image.id !== uploaded.id)]);
+      onChange(uploaded.url);
     } finally {
-      setBusy(false);
+      setUploading(false);
       onUploadStateChange?.(false);
-      if (inputRef.current) inputRef.current.value = "";
     }
   };
+
+  const initialShape: ImageCropShape = category === "professors" ? "circle" : "square";
 
   return (
     <div className="space-y-3">
       <p className="text-xs font-medium uppercase tracking-wide text-[#173B6C]">{label}</p>
-      {value && <img src={optimizedImage(value, 640)} srcSet={responsiveImageSet(value)} sizes="(max-width: 640px) 100vw, 400px" alt="Imagen seleccionada" className="aspect-video w-full rounded border border-[#d6c7aa] object-cover" />}
-      <div className="flex flex-wrap gap-2">
-        <button type="button" onClick={() => setOpen((current) => !current)} aria-expanded={open} className="min-h-11 rounded border border-[#B58A43] px-4 text-sm font-medium text-[#173B6C] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#173B6C]">
-          {open ? "Ocultar galería" : "Elegir de galería"}
+      {value && <div className={`relative overflow-hidden border border-[#d6c7aa] bg-white ${category === "professors" ? "h-24 w-24 rounded-full" : "h-24 w-36 rounded"}`}>
+        <img src={optimizedImage(value, 320)} alt="Imagen seleccionada" className="h-full w-full object-cover" />
+        <button type="button" onClick={() => openCrop(value)} disabled={uploading} aria-label={`Recortar ${label.toLowerCase()}`} title="Recortar imagen" className="absolute right-1 top-1 flex h-9 w-9 items-center justify-center rounded-full border border-white/80 bg-[#173B6C]/90 text-white shadow hover:bg-[#173B6C] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#B58A43] disabled:opacity-50">
+          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="h-5 w-5"><path d="M7 3v12a2 2 0 0 0 2 2h12M17 21V9a2 2 0 0 0-2-2H3"/><path d="M14 14h.01M10 10h.01"/></svg>
         </button>
-        <label className="inline-flex min-h-11 cursor-pointer items-center rounded bg-[#B58A43] px-4 text-sm font-medium text-[#173B6C] focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-[#173B6C]">
+      </div>}
+
+      <div className="flex flex-wrap gap-2">
+        <button type="button" onClick={() => setGalleryOpen((current) => !current)} aria-expanded={galleryOpen} className="min-h-11 rounded border border-[#B58A43] px-4 text-sm font-medium text-[#173B6C] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#173B6C]">
+          {galleryOpen ? "Ocultar galería" : "Elegir de galería"}
+        </button>
+        <label htmlFor={inputId} className="inline-flex min-h-11 cursor-pointer items-center rounded bg-[#B58A43] px-4 text-sm font-medium text-[#173B6C] focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-[#173B6C]">
           Subir imagen
-          <input ref={inputRef} type="file" accept="image/png,image/jpeg,image/webp,image/avif" disabled={busy} onChange={(event) => void upload(event.target.files?.[0])} className="sr-only" aria-label={`Subir ${label.toLowerCase()}`} />
         </label>
+        <input ref={inputRef} id={inputId} type="file" accept={ACCEPTED_IMAGE_TYPES.join(",")} disabled={uploading} onChange={(event) => chooseFile(event.target.files?.[0])} className="sr-only" aria-label={`Subir ${label.toLowerCase()}`} />
       </div>
-      <p className="text-xs text-[#5b6780]">PNG, JPEG, WebP o AVIF · máximo 8 MB. Las imágenes se guardan en Cloudinary.</p>
+      <p className="text-xs text-[#5b6780]">PNG, JPEG, WebP o AVIF. Recortá antes de subir; el archivo se guarda en el almacenamiento configurado (máximo 8 MB).</p>
       {error && <p role="alert" className="text-sm text-[#991b1b]">{error}</p>}
-      {open && (
-        <div className="max-h-80 overflow-y-auto rounded border border-[#d6c7aa] p-3" aria-label={`Galería de ${label.toLowerCase()}`}>
-          {busy && images.length === 0 && <p role="status" className="text-sm text-[#173B6C]">Cargando imágenes…</p>}
-          {!busy && images.length === 0 && !error && <p className="text-sm text-[#5b6780]">Todavía no hay imágenes en esta carpeta.</p>}
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-            {images.map((image, index) => (
-              <button key={image.id} type="button" onClick={() => onChange(image.url)} aria-label={`Seleccionar imagen ${index + 1} de ${images.length}`} aria-pressed={value === image.url} className={`min-h-20 overflow-hidden rounded border-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#173B6C] ${value === image.url ? "border-[#B58A43]" : "border-transparent"}`}>
-                <img src={image.thumbnailUrl} alt="" loading="lazy" className="aspect-[4/3] w-full object-cover" />
-              </button>
-            ))}
-          </div>
-          {cursor && <button type="button" disabled={busy} onClick={() => void load(cursor)} className="mt-3 min-h-11 w-full rounded border border-[#B58A43] px-4 text-sm text-[#173B6C] disabled:opacity-50">{busy ? "Cargando…" : "Ver más"}</button>}
-        </div>
-      )}
+
+      {galleryOpen && <ImageGalleryGrid
+        label={label}
+        images={images}
+        selectedUrl={value}
+        loading={galleryLoading}
+        error={galleryError}
+        hasMore={Boolean(nextCursor)}
+        onSelect={onChange}
+        onLoadMore={() => { if (nextCursor) void loadGallery(nextCursor); }}
+      />}
+
+      {cropSource && <ImageCropDialog
+        source={cropSource}
+        label={label}
+        initialShape={initialShape}
+        onCancel={cancelCrop}
+        onConfirm={uploadCrop}
+      />}
     </div>
   );
 }
