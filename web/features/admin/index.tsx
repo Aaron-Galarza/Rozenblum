@@ -57,9 +57,9 @@ export default function AdminView() {
   if (!ready) return <LoadingScreen label="Verificando sesión..." />;
 
   return (
-    <div className="flex flex-col h-screen overflow-hidden" style={{ backgroundColor: "#FAF8F5", fontFamily: "'Roboto', sans-serif" }}>
+    <div className="flex h-[100dvh] min-h-0 flex-col overflow-hidden" style={{ backgroundColor: "#FAF8F5", fontFamily: "'Roboto', sans-serif" }}>
       {/* ── HEADER ── */}
-      <header className="flex-shrink-0 flex items-center justify-between px-6 h-[70px] z-40" style={{ backgroundColor: "#FAF8F5", borderBottom: "2px solid #B58A43" }}>
+      <header className="z-40 flex h-[70px] shrink-0 items-center justify-between gap-3 px-4 sm:px-6" style={{ backgroundColor: "#FAF8F5", borderBottom: "2px solid #B58A43" }}>
         <button onClick={() => router.push("/")} className="flex items-center gap-3">
           <BrandLogo className="h-9 w-auto object-contain" />
         </button>
@@ -72,7 +72,7 @@ export default function AdminView() {
             )}
           </div>
           <div className="relative">
-            <button onClick={() => setShowUserMenu(!showUserMenu)} className="flex items-center gap-2">
+            <button onClick={() => setShowUserMenu(!showUserMenu)} aria-label="Menú de usuario" aria-expanded={showUserMenu} className="flex min-h-11 items-center gap-2">
               <div className="w-9 h-9 rounded-full flex items-center justify-center text-xs font-bold" style={{ backgroundColor: "#173B6C", color: "#B58A43" }}>{session?.user.initials ?? "AD"}</div>
               <span className="hidden sm:block text-xs" style={{ color: "#173B6C" }}>{session?.user.name ?? "Admin"}</span>
               <svg viewBox="0 0 24 24" fill="none" stroke="#173B6C" strokeWidth="2" className="w-4 h-4"><path d="M6 9l6 6 6-6" /></svg>
@@ -88,7 +88,7 @@ export default function AdminView() {
 
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden lg:flex-row">
         {/* ── SIDEBAR ── */}
-        <aside className="w-full shrink-0 overflow-x-auto lg:w-60 lg:overflow-x-hidden lg:overflow-y-auto" style={{ backgroundColor: "#173B6C" }}>
+        <aside className="w-full shrink-0 overflow-x-auto overscroll-x-contain lg:w-60 lg:overflow-x-hidden lg:overflow-y-auto" style={{ backgroundColor: "#173B6C" }}>
           <nav aria-label="Secciones de administración" className="flex w-max py-2 lg:block lg:w-auto lg:py-6">
             {NAV_ITEMS.map(({ key, label }) => (
               <button

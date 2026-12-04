@@ -26,7 +26,7 @@ function Modal({ area, onClose }: { area: PracticeAreaDTO; onClose: () => void }
   const dialogRef = useModalA11y<HTMLDivElement>(onClose);
   return (
     <div
-      className="fixed inset-0 z-[100] flex items-center justify-center p-4"
+      className="fixed inset-0 z-[100] flex items-center justify-center px-3 py-[max(0.75rem,env(safe-area-inset-top))] sm:p-6"
       style={{ backgroundColor: "rgba(23,59,108,0.6)", backdropFilter: "blur(4px)" }}
       onClick={(e) => e.target === e.currentTarget && onClose()}
     >
@@ -36,15 +36,15 @@ function Modal({ area, onClose }: { area: PracticeAreaDTO; onClose: () => void }
         aria-modal="true"
         aria-labelledby={titleId}
         tabIndex={-1}
-        className="relative max-h-[85dvh] w-full max-w-xl overflow-y-auto outline-none"
+        className="relative max-h-[calc(100dvh-1.5rem)] w-full min-w-0 max-w-xl overflow-y-auto overscroll-contain outline-none"
         style={{ backgroundColor: "#FFFFFF", boxShadow: "0 24px 80px rgba(23,59,108,0.25)" }}
       >
         <div className="flex items-start justify-between gap-3 p-5 pb-5 sm:p-8 sm:pb-6" style={{ borderBottom: "1px solid rgba(23,59,108,0.1)" }}>
-          <div>
+          <div className="min-w-0">
             <p className="text-xs tracking-[0.2em] uppercase font-medium mb-2" style={{ color: "#B58A43" }}>Casos Comunes</p>
             <h2 id={titleId} className="text-2xl font-light sm:text-3xl" style={{ color: "#173B6C", fontFamily: "'Cormorant Garamond', serif" }}>{area.title}</h2>
           </div>
-          <button onClick={onClose} aria-label="Cerrar" className="flex-shrink-0 ml-4 mt-1 w-9 h-9 flex items-center justify-center hover:scale-110 transition-transform" style={{ color: "#173B6C", backgroundColor: "rgba(23,59,108,0.06)" }}>
+          <button onClick={onClose} aria-label="Cerrar" className="flex h-11 w-11 shrink-0 items-center justify-center transition-colors hover:bg-[#173B6C]/10" style={{ color: "#173B6C", backgroundColor: "rgba(23,59,108,0.06)" }}>
             <IconClose />
           </button>
         </div>
@@ -59,7 +59,7 @@ function Modal({ area, onClose }: { area: PracticeAreaDTO; onClose: () => void }
             </div>
           ))}
         </div>
-        <div className="px-5 pb-5 sm:px-8 sm:pb-8">
+        <div className="px-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:px-8 sm:pb-8">
           <div className="h-px mb-6" style={{ backgroundColor: "rgba(23,59,108,0.1)" }} />
           <a
             href={`${INSTITUTIONAL.whatsappHref}?text=${encodeURIComponent(`Hola, quisiera consultar por el área de ${area.title}.`)}`}
@@ -207,13 +207,13 @@ export default function LandingPage() {
 
       {/* ── HERO ── */}
       <section id="inicio" className="pt-[72px]">
-        <div className="mx-auto grid min-h-[calc(100dvh-72px)] max-w-7xl items-center gap-8 px-4 py-12 sm:px-6 sm:py-20 lg:grid-cols-2 lg:gap-12">
-          <div className="min-w-0 space-y-8">
+        <div className="mx-auto grid max-w-7xl items-center gap-8 px-5 py-12 sm:px-6 sm:py-20 lg:min-h-[calc(100dvh-72px)] lg:grid-cols-2 lg:gap-12">
+          <div className="min-w-0 space-y-6 sm:space-y-8">
             <div className="flex items-center gap-3">
               <div className="h-px w-10" style={{ backgroundColor: "#B58A43" }} />
               <span className="text-xs font-medium tracking-[0.2em] uppercase" style={{ color: "#B58A43" }}>{homeContent?.brand.locationLabel}</span>
             </div>
-            <h1 className="text-balance text-3xl leading-[1.12] font-light sm:text-4xl md:text-5xl lg:text-6xl xl:text-[68px]" style={{ color: "#173B6C", fontFamily: "'Cormorant Garamond', serif" }}>
+            <h1 className="text-balance text-[clamp(2.25rem,9vw,3rem)] leading-[1.08] font-light md:text-5xl lg:text-6xl xl:text-[68px]" style={{ color: "#173B6C", fontFamily: "'Cormorant Garamond', serif" }}>
               Excelencia Jurídica<br className="hidden sm:block" />{" "}
               <span className="font-semibold italic" style={{ color: "#72132C" }}>y Formación</span><br className="hidden sm:block" />{" "}
               Profesional
@@ -221,11 +221,11 @@ export default function LandingPage() {
             <p className="text-base lg:text-lg leading-relaxed max-w-md" style={{ color: "#173B6C", opacity: 0.72 }}>
               Asesoramiento legal y capacitación para profesionales del derecho. Defendemos sus derechos con rigor, experiencia y compromiso ético.
             </p>
-            <div className="flex flex-wrap gap-4">
-              <button onClick={() => scrollTo("contacto")} className="px-8 py-4 text-xs font-medium tracking-widest hover:brightness-110 active:scale-95 transition-all duration-200" style={{ backgroundColor: "#B58A43", color: "#FAF8F5", letterSpacing: "0.14em" }}>
+            <div className="flex flex-col gap-3 min-[400px]:flex-row sm:gap-4">
+              <button onClick={() => scrollTo("contacto")} className="min-h-12 px-6 py-4 text-xs font-medium tracking-widest hover:brightness-110 active:scale-95 transition-all duration-200" style={{ backgroundColor: "#B58A43", color: "#FAF8F5", letterSpacing: "0.14em" }}>
                 CONSULTAR CASO
               </button>
-              <button onClick={goToAula} className="px-8 py-4 text-xs font-medium tracking-widest border transition-colors duration-200 hover:bg-blue-50" style={{ color: "#173B6C", borderColor: "#173B6C" }}>
+              <button onClick={goToAula} className="min-h-12 border px-6 py-4 text-xs font-medium tracking-widest transition-colors duration-200 hover:bg-blue-50" style={{ color: "#173B6C", borderColor: "#173B6C" }}>
                 VER CURSOS
               </button>
             </div>
@@ -267,7 +267,7 @@ export default function LandingPage() {
                 <div style={{ color: "#B58A43" }} className="transition-transform duration-300 group-hover:scale-110">{AREA_ICONS[area.icon]}</div>
                 <div className="flex-1 space-y-2">
                   <h3 className="text-xl font-medium leading-snug" style={{ color: "#FAF8F5", fontFamily: "'Cormorant Garamond', serif" }}>{area.title}</h3>
-                  <p className="text-xs leading-relaxed" style={{ color: "rgba(250,248,245,0.55)" }}>{area.desc}</p>
+                  <p className="text-sm leading-relaxed" style={{ color: "rgba(250,248,245,0.78)" }}>{area.desc}</p>
                 </div>
                 <div className="mt-auto">
                   <div className="h-px mb-4" style={{ backgroundColor: "rgba(181,138,67,0.3)" }} />
@@ -394,16 +394,16 @@ export default function LandingPage() {
             <h2 className="text-balance text-3xl font-light sm:text-4xl lg:text-5xl" style={{ color: "#173B6C", fontFamily: "'Cormorant Garamond', serif" }}>Nuestro Equipo</h2>
             <p className="mt-4 text-sm max-w-md mx-auto" style={{ color: "rgba(23,59,108,0.65)" }}>Abogados con trayectoria comprobada, formación continua y vocación por la defensa de los derechos de nuestros clientes.</p>
           </div>
-          <div className="grid grid-cols-2 gap-5 sm:gap-8 lg:grid-cols-4 lg:gap-12">
+          <div className="grid grid-cols-1 gap-10 min-[400px]:grid-cols-2 min-[400px]:gap-x-5 sm:gap-8 lg:grid-cols-4 lg:gap-12">
             {team.map((m) => (
-              <div key={m.id} className="flex flex-col items-center text-center group">
+              <div key={m.id} className="group flex min-w-0 flex-col items-center text-center">
                 <div className="relative mb-5">
-                  <div className="flex h-24 w-24 items-center justify-center overflow-hidden rounded-full border-4 bg-white transition-all duration-300 sm:h-32 sm:w-32 lg:h-44 lg:w-44" style={{ borderColor: "rgba(23,59,108,0.12)" }}>
+                  <div className="flex h-32 w-32 items-center justify-center overflow-hidden rounded-full border-4 bg-white transition-all duration-300 lg:h-44 lg:w-44" style={{ borderColor: "rgba(23,59,108,0.12)" }}>
                     {m.img ? <img src={optimizedImage(m.img, 640)} srcSet={responsiveImageSet(m.img)} sizes="(max-width: 640px) 80vw, 25vw" alt={`${m.title ? `${m.title} ` : ""}${m.name}`} loading="lazy" className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105" /> : <span aria-hidden="true" className="font-serif text-4xl text-[#B58A43] sm:text-5xl">{m.name.trim().charAt(0).toUpperCase()}</span>}
                   </div>
                   <div className="absolute -bottom-2 left-1/2 -translate-x-1/2 w-8 h-0.5" style={{ backgroundColor: "#B58A43" }} />
                 </div>
-                <h3 className="mt-3 text-lg font-medium" style={{ color: "#173B6C", fontFamily: "'Cormorant Garamond', serif" }}>{m.title && `${m.title} `}{m.name}</h3>
+                <h3 className="mt-3 max-w-64 text-balance text-xl font-medium leading-tight" style={{ color: "#173B6C", fontFamily: "'Cormorant Garamond', serif" }}>{m.title && `${m.title} `}{m.name}</h3>
                 <p className="mt-1.5 text-xs tracking-wide" style={{ color: "#B58A43" }}>{m.role}{m.specialty && <><span aria-hidden="true"> · </span>{m.specialty}</>}</p>
               </div>
             ))}
@@ -429,12 +429,12 @@ export default function LandingPage() {
               {[{ id: "name", label: "Nombre completo", type: "text", placeholder: "Ej. Juan García" }, { id: "email", label: "Correo electrónico", type: "email", placeholder: "juan@ejemplo.com" }].map(({ id, label, type, placeholder }) => (
                 <div key={id} className="flex flex-col gap-2">
                   <label htmlFor={`contact-${id}`} className="text-xs font-medium tracking-widest uppercase" style={{ color: "rgba(250,248,245,0.6)" }}>{label}</label>
-                  <input id={`contact-${id}`} required minLength={id === "name" ? 3 : undefined} maxLength={id === "name" ? 120 : undefined} type={type} placeholder={placeholder} value={formData[id as keyof typeof formData]} onChange={(e) => setFormData({ ...formData, [id]: e.target.value })} className="w-full px-4 py-3.5 text-sm outline-none transition-all duration-200" style={{ backgroundColor: "rgba(250,248,245,0.06)", border: "1px solid rgba(250,248,245,0.15)", color: "#FAF8F5" }} onFocus={(e) => (e.target.style.borderColor = "#B58A43")} onBlur={(e) => (e.target.style.borderColor = "rgba(250,248,245,0.15)")} />
+                  <input id={`contact-${id}`} required minLength={id === "name" ? 3 : undefined} maxLength={id === "name" ? 120 : undefined} type={type} placeholder={placeholder} value={formData[id as keyof typeof formData]} onChange={(e) => setFormData({ ...formData, [id]: e.target.value })} className="w-full min-w-0 px-4 py-3.5 text-base outline-none transition-all duration-200 sm:text-sm" style={{ backgroundColor: "rgba(250,248,245,0.06)", border: "1px solid rgba(250,248,245,0.15)", color: "#FAF8F5" }} onFocus={(e) => (e.target.style.borderColor = "#B58A43")} onBlur={(e) => (e.target.style.borderColor = "rgba(250,248,245,0.15)")} />
                 </div>
               ))}
               <div className="flex flex-col gap-2">
                 <label htmlFor="contact-message" className="text-xs font-medium tracking-widest uppercase" style={{ color: "rgba(250,248,245,0.6)" }}>Mensaje</label>
-                <textarea id="contact-message" required rows={5} minLength={10} maxLength={2000} placeholder="Describa brevemente su consulta..." value={formData.message} onChange={(e) => setFormData({ ...formData, message: e.target.value })} className="w-full px-4 py-3.5 text-sm outline-none resize-none transition-all duration-200" style={{ backgroundColor: "rgba(250,248,245,0.06)", border: "1px solid rgba(250,248,245,0.15)", color: "#FAF8F5" }} onFocus={(e) => (e.target.style.borderColor = "#B58A43")} onBlur={(e) => (e.target.style.borderColor = "rgba(250,248,245,0.15)")} />
+                <textarea id="contact-message" required rows={5} minLength={10} maxLength={2000} placeholder="Describa brevemente su consulta..." value={formData.message} onChange={(e) => setFormData({ ...formData, message: e.target.value })} className="w-full min-w-0 resize-y px-4 py-3.5 text-base outline-none transition-all duration-200 sm:text-sm" style={{ backgroundColor: "rgba(250,248,245,0.06)", border: "1px solid rgba(250,248,245,0.15)", color: "#FAF8F5" }} onFocus={(e) => (e.target.style.borderColor = "#B58A43")} onBlur={(e) => (e.target.style.borderColor = "rgba(250,248,245,0.15)")} />
               </div>
               {contactStatus.type === "success" && (
                 <p className="text-xs leading-relaxed" style={{ color: "#D4A855" }} role="status">{contactStatus.message}</p>

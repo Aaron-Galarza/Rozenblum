@@ -23,7 +23,7 @@ export default function Modal({ title, onClose, children, zIndex = 200, variant 
 
   return (
     <div
-      className="fixed inset-0 flex items-center justify-center p-3 sm:p-6"
+      className="fixed inset-0 flex items-center justify-center px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-[max(0.75rem,env(safe-area-inset-top))] sm:p-6"
       style={{ zIndex, backgroundColor: "rgba(23,59,108,0.5)", backdropFilter: "blur(3px)" }}
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) onClose();
@@ -37,7 +37,7 @@ export default function Modal({ title, onClose, children, zIndex = 200, variant 
         tabIndex={-1}
         className={chat
           ? "flex w-full max-w-xl flex-col overflow-hidden rounded-lg outline-none"
-          : "mx-4 max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-lg p-6 outline-none"}
+          : "max-h-[calc(100dvh-1.5rem)] w-full min-w-0 max-w-md overflow-y-auto overscroll-contain rounded-lg p-4 outline-none sm:p-6"}
         style={{
           ...(chat ? { height: "min(44rem, calc(100dvh - 3rem))" } : {}),
           backgroundColor: "#FAF8F5",

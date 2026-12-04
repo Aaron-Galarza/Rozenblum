@@ -52,7 +52,7 @@ export default function CourseDetailPage({ slug }: { slug: string }) {
         rightSlot={
           <button
             onClick={() => router.push("/login")}
-            className="px-4 py-2 text-xs font-medium tracking-widest border transition-all duration-200 hover:brightness-110"
+            className="min-h-11 border px-3 py-2 text-xs font-medium tracking-widest transition-all duration-200 hover:brightness-110 sm:px-4"
             style={{ color: "#173B6C", borderColor: "#B58A43" }}
           >
             INICIAR SESIÓN

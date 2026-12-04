@@ -59,7 +59,7 @@ export default function CatalogPage() {
         rightSlot={
           <button
             onClick={() => router.push("/login")}
-            className="px-4 py-2 text-xs font-medium tracking-widest border transition-all duration-200 hover:brightness-110"
+            className="min-h-11 border px-3 py-2 text-xs font-medium tracking-widest transition-all duration-200 hover:brightness-110 sm:px-4"
             style={{ color: "#173B6C", borderColor: "#B58A43" }}
           >
             INICIAR SESIÓN
@@ -68,14 +68,14 @@ export default function CatalogPage() {
       />
 
       {/* ── HERO BANNER ── */}
-      <div className="py-16 px-6 text-center" style={{ borderBottom: "1px solid rgba(23,59,108,0.08)" }}>
+      <div className="px-5 py-12 text-center sm:px-6 sm:py-16" style={{ borderBottom: "1px solid rgba(23,59,108,0.08)" }}>
         <div className="flex items-center justify-center gap-3 mb-4">
           <div className="h-px w-10" style={{ backgroundColor: "#B58A43" }} />
           <span className="text-xs font-medium tracking-[0.2em] uppercase" style={{ color: "#B58A43" }}>Academia Jurídica</span>
           <div className="h-px w-10" style={{ backgroundColor: "#B58A43" }} />
         </div>
         <h1
-          className="text-5xl lg:text-6xl font-light mb-4"
+          className="mb-4 text-balance text-4xl font-light leading-tight sm:text-5xl lg:text-6xl"
           style={{ color: "#173B6C", fontFamily: "'Cormorant Garamond', serif" }}
         >
           Capacitación Jurídica On-Demand
@@ -86,7 +86,7 @@ export default function CatalogPage() {
       </div>
 
       {/* ── COURSE GRID ── */}
-      <div className="max-w-6xl mx-auto px-6 py-16">
+      <div className="mx-auto max-w-6xl px-5 py-12 sm:px-6 sm:py-16">
         {loading ? (
           <LoadingScreen label="Cargando catálogo..." />
         ) : error ? (

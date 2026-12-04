@@ -161,7 +161,7 @@ export default function CheckoutModal({ course, onClose }: CheckoutModalProps) {
 
   return (
     <div
-      className="fixed inset-0 z-[200] flex items-start justify-center overflow-y-auto p-3 sm:items-center sm:p-6"
+      className="fixed inset-0 z-[200] flex items-start justify-center overflow-y-auto overscroll-contain px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-[max(0.75rem,env(safe-area-inset-top))] sm:items-center sm:p-6"
       style={{ backgroundColor: "rgba(0,0,0,0.5)" }}
       onClick={(event) => {
         if (event.target === event.currentTarget) requestClose();
@@ -174,7 +174,7 @@ export default function CheckoutModal({ course, onClose }: CheckoutModalProps) {
         aria-labelledby={titleId}
         aria-busy={loading}
         tabIndex={-1}
-        className="max-h-[calc(100dvh-1.5rem)] w-full max-w-lg overflow-y-auto outline-none sm:max-h-[90vh]"
+        className="max-h-[calc(100dvh-1.5rem)] w-full min-w-0 max-w-lg overflow-y-auto overscroll-contain outline-none sm:max-h-[90dvh]"
         style={{ backgroundColor: "#FFFFFF", boxShadow: "0 24px 80px rgba(0,0,0,0.25)" }}
       >
         <div className="flex items-center justify-between gap-3 border-b px-5 pb-4 pt-5 sm:px-8 sm:pb-6 sm:pt-8" style={{ borderColor: "rgba(23,59,108,0.1)" }}>

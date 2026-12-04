@@ -158,7 +158,7 @@ export default function ProfesorView() {
   if (!ready) return <LoadingScreen label="Verificando sesión..." />;
 
   return (
-    <div className="flex flex-col h-screen overflow-hidden" style={{ backgroundColor: "#FAF8F5", fontFamily: "'Roboto', sans-serif" }}>
+    <div className="flex h-[100dvh] min-h-0 flex-col overflow-hidden" style={{ backgroundColor: "#FAF8F5", fontFamily: "'Roboto', sans-serif" }}>
       <ClassroomHeader
         breadcrumb={
           <>

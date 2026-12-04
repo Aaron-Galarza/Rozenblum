@@ -10,7 +10,7 @@ import { useAdminAction } from "../../../lib/use-admin-action";
 import { optimizedImage } from "../../../lib/images";
 
 const blank: TeamMemberInputDTO = { name: "", title: "", role: "", specialty: "", img: "", order: 0, visible: true };
-const inputClass = "min-h-11 w-full rounded border border-[#d5dbe4] bg-white px-3 py-2 text-sm text-[#173B6C] outline-none focus:border-[#B58A43]";
+const inputClass = "min-h-11 w-full min-w-0 rounded border border-[#d5dbe4] bg-white px-3 py-2 text-base text-[#173B6C] outline-none focus:border-[#B58A43] sm:text-sm";
 
 export default function EquipoSection() {
   const [members, setMembers] = useState<TeamMemberDTO[]>([]);

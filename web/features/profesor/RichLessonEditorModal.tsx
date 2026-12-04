@@ -315,9 +315,9 @@ export default function RichLessonEditorModal({ mode, lessonTitle, moduleName, i
       </div>
       <div className="flex flex-wrap items-center gap-3 border-b border-[#e5ded2] px-4 py-3 sm:px-6">
         <label htmlFor="rich-lesson-title" className="text-xs font-bold text-[#173B6C]">Título</label>
-        <input id="rich-lesson-title" value={title} disabled={locked || createRetryBlocked} onChange={(event) => { setTitle(event.target.value); markChanged(); }} maxLength={180} placeholder="Título de la lección" className="min-h-11 min-w-0 flex-1 rounded border border-[#d6d6d6] bg-white px-3 py-2 text-sm text-[#173B6C] outline-[#B58A43] disabled:opacity-60" />
+        <input id="rich-lesson-title" value={title} disabled={locked || createRetryBlocked} onChange={(event) => { setTitle(event.target.value); markChanged(); }} maxLength={180} placeholder="Título de la lección" className="min-h-11 min-w-0 flex-1 rounded border border-[#d6d6d6] bg-white px-3 py-2 text-base text-[#173B6C] outline-[#B58A43] disabled:opacity-60 sm:text-sm" />
       </div>
-      <div role="toolbar" aria-label="Formato e inserción" inert={locked || createRetryBlocked} className="lesson-top-toolbar flex flex-wrap items-center gap-1 border-b border-[#e5ded2] bg-white px-3 py-2 sm:px-5">
+      <div role="toolbar" aria-label="Formato e inserción" inert={locked || createRetryBlocked} className="lesson-top-toolbar flex shrink-0 items-center gap-1 overflow-x-auto overscroll-x-contain whitespace-nowrap border-b border-[#e5ded2] bg-white px-3 py-2 sm:flex-wrap sm:overflow-visible sm:px-5">
         {toolbarButton("Texto", () => changeBlock("paragraph"))}
         {toolbarButton("H1", () => changeBlock("heading", 1), "Título principal")}
         {toolbarButton("H2", () => changeBlock("heading", 2), "Título secundario")}
