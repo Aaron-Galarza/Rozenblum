@@ -194,7 +194,7 @@ export default function CursosSection({ cursos, profesores, onCreate, onLoadCour
                   <div className="flex gap-2">
                     <button disabled={busy} onClick={() => editCurso(c)} className="text-xs underline underline-offset-1 hover:opacity-50 transition-opacity disabled:opacity-40" style={{ color: "#173B6C" }}>Editar</button>
                     <button onClick={() => setModal({ type: "ver", item: c })} className="text-xs underline underline-offset-1 hover:opacity-50 transition-opacity" style={{ color: "#173B6C" }}>Ver</button>
-                    <button disabled={busy} onClick={() => { if (window.confirm(`¿Eliminar el curso ${c.name}? Esta acción no se puede deshacer.`)) void run(async () => { await onDelete(c); showToast("Curso eliminado"); }); }} className="text-xs underline underline-offset-1 hover:opacity-50 transition-opacity disabled:opacity-40" style={{ color: "#72132C" }}>Eliminar</button>
+                    <button disabled={busy} onClick={() => { if (window.confirm(`¿Eliminar definitivamente el curso “${c.name}” y su contenido? Esta acción no se puede deshacer. Si tiene inscripciones u órdenes, se conservará para proteger el historial.`)) void run(async () => { await onDelete(c); showToast("Curso eliminado"); }); }} className="text-xs underline underline-offset-1 hover:opacity-50 transition-opacity disabled:opacity-40" style={{ color: "#72132C" }}>Eliminar</button>
                   </div>
                 </td>
               </tr>

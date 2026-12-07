@@ -1218,7 +1218,7 @@ test("course creation retries a unique collision outside the aborted transaction
   }
 });
 
-test("draft lessons keep unique IDs and launched courses cannot be deleted", async () => {
+test("draft lessons keep unique IDs and published lesson content remains protected", async () => {
   const image = "https://res.cloudinary.com/test-cloud/image/upload/v1/Rozenblum/courses/academic.jpg";
   const course = await repositories.courses.create({
     title: "Academic Lifecycle", description: "Draft deletion and launch protection",
@@ -1277,9 +1277,6 @@ test("draft lessons keep unique IDs and launched courses cannot be deleted", asy
     method: "DELETE", token: teacherToken,
   })).status, 400);
   assert.equal((await api(server.baseUrl, `/api/admin/courses/${course.legacyId}`, {
-    method: "DELETE", token: adminToken,
-  })).status, 400);
-  assert.equal((await api(server.baseUrl, `/api/admin/courses/${course.legacyId}`, {
     method: "PATCH", token: adminToken, body: JSON.stringify({ status: "draft" }),
   })).status, 200);
   assert.equal((await api(server.baseUrl, `${base}/modules/${secondModule}/lessons/${reorderedId}`, {
@@ -1291,7 +1288,45 @@ test("draft lessons keep unique IDs and launched courses cannot be deleted", asy
   const edited = (await repositories.courses.findById(course.legacyId))?.modules[0]?.lessons[0];
   assert.equal(edited?.updatedBy, (await repositories.users.findByEmail(teacherEmail))?.id);
   assert.ok(edited?.updatedAt);
-  await repositories.courses.delete(course.legacyId, (await repositories.courses.findById(course.legacyId))!.revision ?? 0);
+  assert.equal((await api(server.baseUrl, `/api/admin/courses/${course.legacyId}`, {
+    method: "DELETE", token: adminToken,
+  })).status, 204);
+});
+
+test("admins can delete a published course without purchases but not one with enrollments or orders", async () => {
+  const adminToken = await login("admin", adminEmail);
+  const teacherToken = await login("profesor", teacherEmail);
+  const makeCourse = (title: string) => repositories.courses.create({
+    title, description: "Curso aislado para verificar eliminación.", priceCents: 10000,
+    duration: "Online", level: "Inicial", professor: "Test profesor", professorEmail: teacherEmail,
+    status: "published", img: "https://example.test/image.jpg", expiresOn: futureCourseExpiry,
+  });
+  const removable = await makeCourse("Curso publicado sin compras");
+  const path = `/api/admin/courses/${removable.legacyId}`;
+  assert.equal((await api(server.baseUrl, path, { method: "DELETE" })).status, 401);
+  assert.equal((await api(server.baseUrl, path, { method: "DELETE", token: teacherToken })).status, 403);
+  assert.equal((await api(server.baseUrl, path, { method: "DELETE", token: adminToken })).status, 204);
+  assert.equal(await repositories.courses.findById(removable.legacyId), null);
+
+  const protectedCourse = await makeCourse("Curso con inscripción protegida");
+  const enrollment = await repositories.enrollments.create({
+    studentEmail, studentName: "Test alumno", courseId: protectedCourse.legacyId, status: "Activo",
+  });
+  assert.equal((await api(server.baseUrl, `/api/admin/courses/${protectedCourse.legacyId}`, { method: "DELETE", token: adminToken })).status, 400);
+  assert.ok(await repositories.courses.findById(protectedCourse.legacyId));
+  assert.ok(await repositories.enrollments.findById(enrollment.id));
+
+  const orderedCourse = await makeCourse("Curso con orden protegida");
+  const order = await repositories.orders.create({
+    id: "ord_delete_protection", externalReference: "REF-DELETE-PROTECTION",
+    alumno: "Comprador de prueba", email: "delete-protection@example.test",
+    curso: orderedCourse.title, courseSlug: orderedCourse.slug, courseId: orderedCourse.legacyId,
+    monto: orderedCourse.price, montoCents: orderedCourse.priceCents, fecha: "01/01/2026",
+    metodo: "Mercado Pago", estado: "Pendiente", createdAt: "2026-01-01T00:00:00.000Z",
+  });
+  assert.equal((await api(server.baseUrl, `/api/admin/courses/${orderedCourse.legacyId}`, { method: "DELETE", token: adminToken })).status, 400);
+  assert.ok(await repositories.courses.findById(orderedCourse.legacyId));
+  assert.ok(await repositories.orders.findByReference(order.externalReference));
 });
 
 test("YouTube URL parsing only accepts known video hosts and IDs", () => {

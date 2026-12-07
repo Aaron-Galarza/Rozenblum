@@ -222,14 +222,11 @@ export async function deleteCourse(
   const course = await repos.courses.findById(courseId);
   if (!course) throw notFound("Curso no encontrado.");
   assertExpectedRevision(course, options.expectedRevision);
-  if (course.status === "published" || course.everPublished) {
-    throw badRequest("Un curso que ya fue publicado no se puede eliminar.");
-  }
-  if (await repos.enrollments.existsByCourse(courseId) ||
-      await repos.orders.existsByCourse(courseId)) {
-    throw badRequest("El curso tiene inscripciones u órdenes y no se puede eliminar.");
-  }
   await repos.withTransaction(async () => {
+    if (await repos.enrollments.existsByCourse(courseId) ||
+        await repos.orders.existsByCourse(courseId)) {
+      throw badRequest("El curso tiene inscripciones u órdenes y no se puede eliminar. Podés quitarlo del catálogo sin borrar el historial.");
+    }
     if (!await repos.courses.delete(courseId, options.expectedRevision ?? courseRevision(course))) {
       const current = await repos.courses.findById(courseId);
       if (current) throw revisionConflict(current);

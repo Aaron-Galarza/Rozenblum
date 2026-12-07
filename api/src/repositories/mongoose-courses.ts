@@ -119,8 +119,6 @@ export function createMongooseCoursesRepositories() {
       const result = await CourseModel.deleteOne({
         legacyId,
         ...courseRevisionFilter(expectedRevision),
-        status: "draft",
-        everPublished: { $ne: true },
       }).exec();
       return result.deletedCount === 1;
     },
