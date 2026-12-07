@@ -394,9 +394,9 @@ export default function LandingPage() {
             <h2 className="text-balance text-3xl font-light sm:text-4xl lg:text-5xl" style={{ color: "#173B6C", fontFamily: "'Cormorant Garamond', serif" }}>Nuestro Equipo</h2>
             <p className="mt-4 text-sm max-w-md mx-auto" style={{ color: "rgba(23,59,108,0.65)" }}>Abogados con trayectoria comprobada, formación continua y vocación por la defensa de los derechos de nuestros clientes.</p>
           </div>
-          <div className="grid grid-cols-1 gap-10 min-[400px]:grid-cols-2 min-[400px]:gap-x-5 sm:gap-8 lg:grid-cols-4 lg:gap-12">
+          <div className="flex flex-wrap justify-center gap-x-6 gap-y-10 sm:gap-x-8 lg:gap-x-6 xl:gap-x-8">
             {team.map((m) => (
-              <div key={m.id} className="group flex min-w-0 flex-col items-center text-center">
+              <div key={m.id} className="group flex w-full min-w-0 flex-col items-center text-center sm:w-[calc((100%-2rem)/2)] md:w-[calc((100%-4rem)/3)] lg:w-[calc((100%-6rem)/5)] xl:w-[calc((100%-8rem)/5)]">
                 <div className="relative mb-5">
                   <div className="flex h-32 w-32 items-center justify-center overflow-hidden rounded-full border-4 bg-white transition-all duration-300 lg:h-44 lg:w-44" style={{ borderColor: "rgba(23,59,108,0.12)" }}>
                     {m.img ? <img src={optimizedImage(m.img, 640)} srcSet={responsiveImageSet(m.img)} sizes="(max-width: 640px) 80vw, 25vw" alt={`${m.title ? `${m.title} ` : ""}${m.name}`} loading="lazy" className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105" /> : <span aria-hidden="true" className="font-serif text-4xl text-[#B58A43] sm:text-5xl">{m.name.trim().charAt(0).toUpperCase()}</span>}
