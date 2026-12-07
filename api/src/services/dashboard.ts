@@ -233,8 +233,9 @@ function buildReportes(
   const byCourse = new Map(
     enrollmentMetrics.byCourse.map((entry) => [entry.courseId, entry]),
   );
+  const archivedCourseIds = new Set(archives.map((archive) => archive.courseId));
   const courseRows = [
-    ...courses.map((course) => ({
+    ...courses.filter((course) => !archivedCourseIds.has(course.legacyId)).map((course) => ({
       name: course.title,
       pct: courseAverageProgress(course, byCourse.get(course.legacyId)),
       count: byCourse.get(course.legacyId)?.students ?? 0,
@@ -312,7 +313,7 @@ export async function getAdminOverview(
   ]);
 
   const monthlyHistory = new Map(enrollmentMetrics.monthly.map(({ month, value }) => [month, value]));
-  for (const archive of archives) {
+  for (const archive of archives.filter((item) => !item.historyPreserved)) {
     for (const { day, count } of archive.startedByDay) {
       const month = day.slice(0, 7);
       monthlyHistory.set(month, (monthlyHistory.get(month) ?? 0) + count);
@@ -320,7 +321,7 @@ export async function getAdminOverview(
   }
   const historicalEnrollments: EnrollmentMetrics = {
     ...enrollmentMetrics,
-    total: enrollmentMetrics.total + archives.reduce((sum, archive) => sum + archive.enrollmentCount, 0),
+    total: enrollmentMetrics.total + archives.filter((item) => !item.historyPreserved).reduce((sum, archive) => sum + archive.enrollmentCount, 0),
     monthly: [...monthlyHistory].sort(([a], [b]) => a.localeCompare(b))
       .map(([month, value]) => ({ month, value })),
   };
@@ -329,6 +330,7 @@ export async function getAdminOverview(
     enrollmentMetrics.byCourse.map((entry) => [entry.courseId, entry]),
   );
   const byId = courseIndex(courses);
+  const archivedCourseIds = new Set(archives.map((archive) => archive.courseId));
 
   const ownEnrollments = await repos.enrollments.listByStudents(
     alumnoUsers.map((user) => user.email),
@@ -353,9 +355,10 @@ export async function getAdminOverview(
 
   const profesores = profesorUsers.map((user) => {
     const ownCourses = courses.filter(
-      (course) =>
+      (course) => !archivedCourseIds.has(course.legacyId) && (
         course.professorEmail?.toLowerCase() === user.email.toLowerCase() ||
-        course.professor.toLowerCase().includes(user.name.toLowerCase()),
+        course.professor.toLowerCase().includes(user.name.toLowerCase())
+      ),
     );
     const students = ownCourses.reduce(
       (sum, course) => sum + (byCourse.get(course.legacyId)?.students ?? 0),
@@ -364,7 +367,7 @@ export async function getAdminOverview(
     return adminProfesor(user, ownCourses.length, students);
   });
 
-  const cursos = courses.map((course) =>
+  const cursos = courses.filter((course) => !archivedCourseIds.has(course.legacyId)).map((course) =>
     adminCurso(
       course,
       byCourse.get(course.legacyId)?.students ?? 0,

@@ -28,12 +28,13 @@ export async function listArchivedCourses(page?: Pagination): Promise<{
   };
 }
 
-/** Archive the course and remove access and chats as one database transaction. */
+/** Record the expired course without deleting its content, enrollments or conversations. */
 export async function archiveExpiredCourse(courseId: number): Promise<ArchiveResult> {
   const repos = getRepositories();
   const result = await repos.withTransaction(async () => {
     const course = await repos.courses.findById(courseId);
     if (!course?.expiresOn || !isCourseExpired(course)) return "not_due";
+    if (await repos.courseArchives.findByCourseId(courseId)) return "not_due";
     const enrollment = await repos.enrollments.archiveSummary(courseId);
     const chat = await repos.conversations.archiveSummary(courseId);
     const archive: StoredCourseArchive = {
@@ -43,17 +44,17 @@ export async function archiveExpiredCourse(courseId: number): Promise<ArchiveRes
       expiresOn: course.expiresOn, archivedAt: nowIso(),
       lessonCount: course.modules.reduce((total, mod) => total + mod.lessons.length, 0),
       ...enrollment, ...chat,
+      historyPreserved: true,
     };
-    if (!await repos.courses.deleteExpired(courseId, course.expiresOn, course.revision ?? 0)) {
+    // Fence concurrent edits; an extension must not be archived using a stale snapshot.
+    if (!await repos.courses.update(courseId, {}, course.revision ?? 0)) {
       return "changed";
     }
     await repos.courseArchives.create(archive);
     await repos.orders.closePendingByCourse(courseId);
-    await repos.enrollments.deleteByCourse(courseId);
-    await repos.conversations.deleteByCourse(courseId);
     await repos.adminEvents.create({
       id: newId("aud"), actorId: "system", actorEmail: "sistema",
-      action: "delete", entity: "course", entityId: String(courseId),
+      action: "update", entity: "course", entityId: String(courseId),
       previousState: safeCourseState(course),
       nextState: { archived: true, archiveId: courseId },
       reason: "Retiro automático por vencimiento.", createdAt: nowIso(),

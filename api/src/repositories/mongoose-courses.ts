@@ -13,6 +13,7 @@ export function createMongooseCoursesRepositories() {
     },
     async countByStatus() {
       const rows = await CourseModel.aggregate<{ _id: "published" | "draft"; count: number }>([
+        { $match: { $or: [{ expiresOn: { $exists: false } }, { expiresOn: null }, { expiresOn: { $gte: todayInBuenosAires() } }] } },
         { $group: { _id: "$status", count: { $sum: 1 } } },
       ]).exec();
       const counts = { published: 0, draft: 0 };

@@ -1850,7 +1850,7 @@ test("expired courses disappear from the catalogue and refuse new checkout", asy
     })).status, 403);
 });
 
-test("expiry archives course metrics and removes enrollments and chats atomically", async () => {
+test("expiry archives course metrics while preserving enrollments and chats", async () => {
   const course = await repositories.courses.create({
     title: "Historical Course", description: "An expired course with an enrollment.",
     priceCents: 10_000, duration: "Online", level: "Inicial", status: "published",
@@ -1872,9 +1872,11 @@ test("expiry archives course metrics and removes enrollments and chats atomicall
   const adminToken = await login("admin", adminEmail);
   const beforeArchive = await api(server.baseUrl, "/api/admin/overview", { token: adminToken });
   assert.equal(await archiveExpiredCourse(course.legacyId), "archived");
-  assert.equal(await repositories.courses.findById(course.legacyId), null);
-  assert.equal(await repositories.enrollments.findById(enrollment.id), null);
-  assert.equal(await repositories.conversations.findById(conversation.id), null);
+  assert.ok(await repositories.courses.findById(course.legacyId));
+  assert.ok(await repositories.enrollments.findById(enrollment.id));
+  assert.ok(await repositories.conversations.findById(conversation.id));
+  const studentToken = await login("alumno", studentEmail);
+  assert.equal((await api(server.baseUrl, `/api/student/enrollments/${enrollment.id}`, { token: studentToken })).status, 403);
   const archive = await repositories.courseArchives.findByCourseId(course.legacyId);
   assert.equal(archive?.enrollmentCount, 1);
   assert.equal(archive?.completedCount, 1);
@@ -1920,7 +1922,7 @@ test("expiry removes a course despite abandoned checkout and flags a late paymen
     `/api/orders/${order.externalReference}?email=${encodeURIComponent(order.email)}`);
   assert.equal(receipt.body.data.paymentUrl, undefined);
   assert.equal(await archiveExpiredCourse(course.legacyId), "archived");
-  assert.equal(await repositories.courses.findById(course.legacyId), null);
+  assert.ok(await repositories.courses.findById(course.legacyId));
   const closedOrder = await repositories.orders.findByReference(order.externalReference);
   assert.equal(closedOrder?.estado, "Pendiente");
   assert.equal(closedOrder.fulfillmentIssue, "course_closed");

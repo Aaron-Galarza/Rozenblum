@@ -1,5 +1,6 @@
 import type { Role } from "@rozenblum/shared";
 import { newId, nowIso } from "../lib/utils.js";
+import { isCourseExpired } from "../lib/course-expiry.js";
 import type { StoredEnrollment, StoredUser } from "../types.js";
 import type {
   EnrollmentMetrics,
@@ -111,7 +112,11 @@ export function createMockAccountsRepositories(db: Memory) {
         total: visibleEnrollments.length,
         activeStudents: new Set(
           db.enrollments
-            .filter((enrollment) => enrollment.status === "Activo")
+            .filter((enrollment) => {
+              const course = db.courses.find((item) => item.legacyId === enrollment.courseId);
+              return enrollment.status === "Activo" && Boolean(course && !isCourseExpired(course)) &&
+                (!enrollment.expiresAt || Date.parse(enrollment.expiresAt) > Date.now());
+            })
             .map((enrollment) => enrollment.studentEmail.toLowerCase()),
         ).size,
         startedLast7Days: visibleEnrollments.filter(

@@ -11,8 +11,8 @@ export function createMockCoursesRepositories(db: Memory) {
     },
     async countByStatus() {
       return {
-        published: db.courses.filter((course) => course.status === "published").length,
-        draft: db.courses.filter((course) => course.status === "draft").length,
+        published: db.courses.filter((course) => course.status === "published" && !isCourseExpired(course)).length,
+        draft: db.courses.filter((course) => course.status === "draft" && !isCourseExpired(course)).length,
       };
     },
     async listPublished() {

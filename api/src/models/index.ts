@@ -139,6 +139,7 @@ const courseArchiveSchema = new Schema<StoredCourseArchive>({
   startedByDay: { type: [{ day: String, count: Number }], default: [] },
   conversationCount: { type: Number, required: true },
   messageCount: { type: Number, required: true },
+  historyPreserved: { type: Boolean, default: false },
 }, { versionKey: false, collection: "course_archives" });
 courseArchiveSchema.index({ archivedAt: -1, courseId: -1 });
 

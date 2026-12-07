@@ -2,6 +2,7 @@ import type { Role } from "@rozenblum/shared";
 import { UserModel, EnrollmentModel } from "../models/index.js";
 import { newId, nowIso } from "../lib/utils.js";
 import { LIST_HARD_LIMIT } from "../lib/pagination.js";
+import { todayInBuenosAires } from "../lib/course-expiry.js";
 import type { StoredUser, StoredEnrollment } from "../types.js";
 import type {
   EnrollmentMetrics,
@@ -127,10 +128,16 @@ export function createMongooseAccountsRepositories() {
     },
     async metrics() {
       const sevenDaysAgo = new Date(Date.now() - 7 * 86_400_000).toISOString();
-      const [total, startedLast7Days, activeEmails, monthlyRows, byCourseRows] = await Promise.all([
+      const [total, startedLast7Days, activeRows, monthlyRows, byCourseRows] = await Promise.all([
         EnrollmentModel.countDocuments({ status: { $ne: "Pendiente" } }).exec(),
         EnrollmentModel.countDocuments({ status: { $ne: "Pendiente" }, startedAt: { $gte: sevenDaysAgo } }).exec(),
-        EnrollmentModel.distinct("studentEmail", { status: "Activo" }).exec(),
+        EnrollmentModel.aggregate<{ _id: string }>([
+          { $match: { status: "Activo", $or: [{ expiresAt: { $exists: false } }, { expiresAt: null }, { expiresAt: { $gt: new Date().toISOString() } }] } },
+          { $lookup: { from: "courses", localField: "courseId", foreignField: "legacyId", as: "course" } },
+          { $unwind: "$course" },
+          { $match: { $or: [{ "course.expiresOn": { $exists: false } }, { "course.expiresOn": null }, { "course.expiresOn": { $gte: todayInBuenosAires() } }] } },
+          { $group: { _id: "$studentEmail" } },
+        ]).exec(),
         EnrollmentModel.aggregate<{ _id: string; value: number }>([
           { $match: { status: { $ne: "Pendiente" } } },
           { $group: { _id: { $substrBytes: ["$startedAt", 0, 7] }, value: { $sum: 1 } } },
@@ -155,7 +162,7 @@ export function createMongooseAccountsRepositories() {
       ]);
       const metrics: EnrollmentMetrics = {
         total,
-        activeStudents: activeEmails.length,
+        activeStudents: activeRows.length,
         startedLast7Days,
         monthly: monthlyRows.map((row) => ({ month: row._id, value: row.value })),
         byCourse: byCourseRows.map((row) => ({

@@ -112,6 +112,8 @@ export type StoredCourseArchive = {
   startedByDay: { day: string; count: number }[];
   conversationCount: number;
   messageCount: number;
+  /** These enrollments and conversations remain in their original collections. */
+  historyPreserved?: boolean;
 };
 
 /** Fields needed by the catalogue, with module IDs but no lesson bodies. */

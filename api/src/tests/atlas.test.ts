@@ -606,9 +606,9 @@ test("Atlas persists auth, revocation and enrollment ownership", async () => {
     });
     await CourseArchiveModel.init();
     assert.equal(await archiveExpiredCourse(expiredCourse.legacyId), "archived");
-    assert.equal(await repositories.courses.findById(expiredCourse.legacyId), null);
-    assert.equal(await repositories.enrollments.findById(expiredEnrollment.id), null);
-    assert.equal(await ConversationModel.countDocuments({ courseId: expiredCourse.legacyId }), 0);
+    assert.ok(await repositories.courses.findById(expiredCourse.legacyId));
+    assert.ok(await repositories.enrollments.findById(expiredEnrollment.id));
+    assert.equal(await ConversationModel.countDocuments({ courseId: expiredCourse.legacyId }), 1);
     assert.equal((await repositories.courseArchives.findByCourseId(expiredCourse.legacyId))?.enrollmentCount, 1);
     assert.equal((await repositories.orders.findByReference(abandonedOrder.externalReference))?.fulfillmentIssue,
       "course_closed");
