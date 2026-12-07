@@ -9,11 +9,20 @@ import {
   setLessonProgress,
 } from "../services/classroom.js";
 import { listStudentMessages, sendStudentMessage } from "../services/chat.js";
-import { asyncRoute, parseBody } from "./helpers.js";
+import { getCourseMaterialDownload } from "../services/lesson-resources.js";
+import { asyncRoute, numericParam, parseBody } from "./helpers.js";
 
 export const studentRouter = Router();
 
 studentRouter.use(requireAuth, requireRole("alumno"));
+
+studentRouter.get(
+  "/courses/:courseId/materials/:resourceId/access",
+  asyncRoute(async (req, res) => {
+    const courseId = numericParam(req.params.courseId, "Curso");
+    sendData(res, await getCourseMaterialDownload(courseId, req.params.resourceId, req.authUser!));
+  }),
+);
 
 studentRouter.get(
   "/enrollments",

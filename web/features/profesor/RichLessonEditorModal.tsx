@@ -10,7 +10,7 @@ import "@blocknote/core/style.css";
 import "@blocknote/react/style.css";
 import "@blocknote/mantine/style.css";
 import type { LessonBlockDTO, LessonType, RichLessonDocument } from "@rozenblum/shared";
-import { ApiClientError, apiFetch } from "../../lib/api";
+import { ApiClientError, apiFetch, uploadProtectedCourseMaterial } from "../../lib/api";
 import { useModalA11y } from "../../lib/use-modal-a11y";
 import { IconLink } from "../../components/icons";
 import { lessonSchema, noteBlocks, serializeNote, youtubeId, type LessonNoteBlock, type LessonPartialBlock } from "../../lib/lesson-document";
@@ -24,6 +24,7 @@ export type LessonEditorPayload = {
 };
 
 type Props = {
+  courseId: number;
   mode: "new" | "edit";
   lessonTitle?: string;
   moduleName?: string;
@@ -87,7 +88,7 @@ const LessonDragMenu = () => <DragHandleMenu>
 </DragHandleMenu>;
 const LessonSideMenu = (props: SideMenuProps) => <SideMenu {...props} dragHandleMenu={LessonDragMenu} />;
 
-export default function RichLessonEditorModal({ mode, lessonTitle, moduleName, initialBlocks, initialDocument, initialType, onClose, onSave }: Props) {
+export default function RichLessonEditorModal({ courseId, mode, lessonTitle, moduleName, initialBlocks, initialDocument, initialType, onClose, onSave }: Props) {
   const titleId = useId();
   const [title, setTitle] = useState(lessonTitle ?? "");
   const type: LessonType = initialType ?? "doc";
@@ -101,6 +102,8 @@ export default function RichLessonEditorModal({ mode, lessonTitle, moduleName, i
   const [saving, setSaving] = useState(false);
   const [autosaveInFlight, setAutosaveInFlight] = useState(false);
   const [fetchingPreview, setFetchingPreview] = useState(false);
+  const [uploadingMaterial, setUploadingPdf] = useState(false);
+  const materialInputRef = useRef<HTMLInputElement>(null);
   const [changeTick, setChangeTick] = useState(0);
   const [autosaveBlocked, setAutosaveBlocked] = useState(false);
   const [autosavePaused, setAutosavePaused] = useState(false);
@@ -175,6 +178,33 @@ export default function RichLessonEditorModal({ mode, lessonTitle, moduleName, i
   const payload = useCallback((): LessonEditorPayload => {
     return { title: titleRef.current.trim(), type, content: initialBlocks ?? [], document: serializeNote(editor.document) };
   }, [editor, initialBlocks, type]);
+
+  const insertProtectedMaterial = async (file: File) => {
+    const allowed = new Set(["pdf", "docx", "xlsx", "pptx"]);
+    const extension = file.name.split(".").pop()?.toLowerCase() ?? "";
+    if (!allowed.has(extension)) {
+      setFeedback("Seleccioná un PDF, DOCX, XLSX o PPTX.", true);
+      return;
+    }
+    const anchorId = urlAnchorRef.current ?? editor.getTextCursorPosition().block.id;
+    setUploadingPdf(true);
+    try {
+      const uploaded = await uploadProtectedCourseMaterial(courseId, file);
+      const anchor = editor.getBlock(anchorId) ?? editor.document.at(-1);
+      if (!anchor) throw new Error("No se encontró dónde insertar el PDF.");
+      editor.insertBlocks([{
+        type: "file",
+        props: { name: uploaded.name, url: "", caption: "", protectedResourceId: uploaded.resourceId, contentType: uploaded.contentType, size: uploaded.size, courseId },
+      } as LessonPartialBlock], anchor, "after");
+      urlAnchorRef.current = null;
+      markChanged();
+      setFeedback("Material guardado de forma privada. Guardá la lección para habilitar su acceso.");
+    } catch (cause) {
+      setFeedback(cause instanceof Error ? cause.message : "No se pudo subir el PDF protegido.", true);
+    } finally {
+      setUploadingPdf(false);
+    }
+  };
 
   useEffect(() => {
     const warn = (event: BeforeUnloadEvent) => {
@@ -327,6 +357,8 @@ export default function RichLessonEditorModal({ mode, lessonTitle, moduleName, i
         {toolbarButton("Cita", () => changeBlock("quote"))}
         {toolbarButton("▸ Toggle", () => changeBlock("toggleListItem"), "Bloque desplegable")}
         {toolbarButton("</> Código", () => changeBlock("codeBlock"), "Código")}
+        <button type="button" onMouseDown={(event) => event.preventDefault()} onClick={() => { urlAnchorRef.current = editor.getTextCursorPosition().block.id; materialInputRef.current?.click(); }} disabled={uploadingMaterial || locked} className="min-h-10 rounded border border-[#B58A43] px-3 text-xs font-semibold text-[#173B6C] disabled:opacity-50" aria-label="Subir material protegido">{uploadingMaterial ? "Subiendo…" : "Subir material"}</button>
+        <input ref={materialInputRef} type="file" accept=".pdf,.docx,.xlsx,.pptx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.openxmlformats-officedocument.presentationml.presentation" className="sr-only" aria-label="Seleccionar PDF, Word, Excel o PowerPoint" onChange={(event) => { const file = event.target.files?.[0]; if (file) void insertProtectedMaterial(file); event.currentTarget.value = ""; }} />
         <button type="button" title="Insertar enlace" aria-label="Insertar enlace" onMouseDown={(event) => event.preventDefault()} onClick={() => { urlAnchorRef.current = editor.getTextCursorPosition().block.id; setPendingUrl("https://"); setUrlMenuPosition({ top: 200, left: Math.max(12, window.innerWidth / 2 - 160) }); }} className="flex min-h-10 min-w-10 items-center justify-center rounded px-2 py-1 text-xs font-semibold text-[#173B6C] hover:bg-[#eee7dc] focus-visible:outline-2 focus-visible:outline-[#B58A43]"><IconLink className="h-4 w-4" /></button>
         <span aria-hidden="true" className="mx-1 h-5 border-l border-[#d8c6aa]" />
         {toolbarButton("B", () => editor.toggleStyles({ bold: true }), "Negrita")}
@@ -334,7 +366,7 @@ export default function RichLessonEditorModal({ mode, lessonTitle, moduleName, i
         {toolbarButton("U", () => editor.toggleStyles({ underline: true }), "Subrayado")}
         {toolbarButton("S", () => editor.toggleStyles({ strike: true }), "Tachado")}
       </div>
-      <p className="px-4 py-2 text-xs leading-relaxed text-[#6c7b90] sm:px-6">Enter crea un bloque · / muestra todos los bloques · + añade debajo · ⋮⋮ permite mover y editar el bloque · pegá una URL para elegir cómo insertarla. La carga de imágenes está pausada.</p>
+      <p className="px-4 py-2 text-xs leading-relaxed text-[#6c7b90] sm:px-6">Enter crea un bloque · / muestra todos los bloques · pegá una URL para elegir cómo insertarla. Archivos PDF, DOCX, XLSX y PPTX subidos aquí se guardan de forma privada.</p>
       {pendingUrl && !saving && <div role="dialog" aria-label="Opciones para la URL pegada" className="fixed z-[450] w-[min(320px,calc(100vw-24px))] rounded-lg border border-[#B58A43] bg-white p-3 shadow-xl" style={{ top: Math.max(12, urlMenuPosition.top), left: urlMenuPosition.left }}><input autoFocus aria-label="URL para insertar" value={pendingUrl} onChange={(event) => setPendingUrl(event.target.value)} className="mb-2 w-full rounded border border-[#e5ded2] px-2 py-1 text-xs text-[#173B6C]" /><div className="flex flex-wrap gap-2">
         <button type="button" disabled={fetchingPreview} onClick={() => void insertUrl("link")} className="min-h-10 rounded bg-[#173B6C] px-3 py-1.5 text-xs text-white disabled:opacity-50">URL</button>
         <button type="button" disabled={fetchingPreview} onClick={() => void insertUrl("mention")} className="min-h-10 rounded border px-3 py-1.5 text-xs disabled:opacity-50">Mencionar</button>
@@ -343,7 +375,7 @@ export default function RichLessonEditorModal({ mode, lessonTitle, moduleName, i
         <button type="button" disabled={fetchingPreview} onClick={() => void insertUrl("file")} className="min-h-10 rounded border px-3 py-1.5 text-xs disabled:opacity-50">Archivo externo</button>
         <button type="button" disabled={fetchingPreview} onClick={() => setPendingUrl("")} className="min-h-10 px-3 py-1.5 text-xs text-[#72132C] disabled:opacity-50">Cancelar</button>
       </div></div>}
-      <div className="lesson-rich-editor min-h-0 flex-1 overflow-y-auto px-3 py-3 sm:px-5 sm:py-4" onKeyDownCapture={handleSpaceShortcut} onDropCapture={(event) => { if (event.dataTransfer.files.length) { event.preventDefault(); event.stopPropagation(); setFeedback("La carga de imágenes y archivos está pausada hasta definir el almacenamiento.", true); } }}>
+      <div className="lesson-rich-editor min-h-0 flex-1 overflow-y-auto px-3 py-3 sm:px-5 sm:py-4" onKeyDownCapture={handleSpaceShortcut} onDropCapture={(event) => { if (event.dataTransfer.files.length) { event.preventDefault(); event.stopPropagation(); const file = event.dataTransfer.files[0]; if (file) void insertProtectedMaterial(file); } }}>
         <BlockNoteView editor={editor} editable={!locked && !createRetryBlocked} theme="light" sideMenu={false} slashMenu={false} onChange={() => { markChanged(); renderChange((value) => value + 1); }}>
           <SideMenuController sideMenu={LessonSideMenu} />
           <SuggestionMenuController triggerCharacter="/" getItems={async (query) => filterSuggestionItems([

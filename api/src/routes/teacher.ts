@@ -1,4 +1,4 @@
-import { Router, type Response } from "express";
+import express, { Router, type Response } from "express";
 import {
   adminCoursePatchSchema,
   lessonPayloadSchema,
@@ -7,7 +7,7 @@ import {
 } from "@rozenblum/shared";
 import { z } from "zod";
 import { requireAuth, requireRole } from "../middleware/auth.js";
-import { sendData, sendPaginated } from "../lib/http.js";
+import { badRequest, sendData, sendPaginated } from "../lib/http.js";
 import { parseMessagePagination } from "../lib/pagination.js";
 import { getTeacherDashboard, getTeacherStudents } from "../services/dashboard.js";
 import {
@@ -40,6 +40,9 @@ import {
   requestRevision,
 } from "./helpers.js";
 import { getYouTubePreview } from "../services/youtube.js";
+import { getCourseMaterialDownload, uploadCourseMaterial } from "../services/lesson-resources.js";
+import { MAX_PROTECTED_MATERIAL_BYTES } from "../services/media.js";
+import { createRateLimiter } from "../lib/rate-limit.js";
 
 export const teacherRouter = Router();
 
@@ -51,6 +54,31 @@ function sendModules(res: Response, result: ModuleMutationResult, status = 200) 
 }
 
 teacherRouter.use(requireAuth, requireRole("profesor", "admin"));
+
+const protectedMaterialUploadLimiter = createRateLimiter({ windowMs: 10 * 60_000, max: 10 });
+
+teacherRouter.post(
+  "/courses/:courseId/materials",
+  protectedMaterialUploadLimiter,
+  express.raw({ type: ["application/pdf", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "application/vnd.openxmlformats-officedocument.presentationml.presentation"], limit: MAX_PROTECTED_MATERIAL_BYTES }),
+  asyncRoute(async (req, res) => {
+    const courseId = numericParam(req.params.courseId, "Curso");
+    if (!Buffer.isBuffer(req.body)) throw badRequest("Enviá un archivo PDF válido.");
+    const rawName = req.get("x-file-name") ?? "material.pdf";
+    let decodedName = rawName;
+    try { decodedName = decodeURIComponent(rawName); } catch { /* Keep the safe raw header value. */ }
+    const filename = decodedName.replace(/[\\/\r\n\0]/g, "_").trim().slice(0, 180) || "material.pdf";
+    sendData(res, await uploadCourseMaterial(courseId, req.authUser!, req.body, filename, req.get("content-type") ?? ""), 201);
+  }),
+);
+
+teacherRouter.get(
+  "/courses/:courseId/materials/:resourceId/access",
+  asyncRoute(async (req, res) => {
+    const courseId = numericParam(req.params.courseId, "Curso");
+    sendData(res, await getCourseMaterialDownload(courseId, req.params.resourceId, req.authUser!));
+  }),
+);
 
 teacherRouter.get("/youtube-preview", asyncRoute(async (req, res) => {
   const url = z.string().url().max(2048).parse(req.query.url);

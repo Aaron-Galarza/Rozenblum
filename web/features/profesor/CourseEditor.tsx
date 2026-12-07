@@ -441,6 +441,7 @@ export default function CourseEditor({
 
       {/* Lesson Editor Modal */}
       {editorOpen && <LessonEditorModal
+        courseId={courseId}
         mode={editorMode}
         lessonTitle={editing?.lesson?.title}
         moduleName={editing?.moduleName}

@@ -21,6 +21,10 @@ const envSchema = z.object({
   CLOUDINARY_CLOUD_NAME: z.string().regex(/^[a-zA-Z0-9_-]+$/).optional(),
   CLOUDINARY_API_KEY: z.string().regex(/^\d+$/).optional(),
   CLOUDINARY_API_SECRET: z.string().min(16).optional(),
+  R2_ACCOUNT_ID: z.string().regex(/^[a-f0-9]{32}$/i).optional(),
+  R2_ACCESS_KEY_ID: z.string().min(1).optional(),
+  R2_SECRET_ACCESS_KEY: z.string().min(1).optional(),
+  R2_BUCKET_NAME: z.string().regex(/^[a-z0-9-]{3,63}$/).optional(),
 });
 
 const parsed = envSchema.safeParse(process.env);
@@ -48,6 +52,10 @@ if (cloudinaryFields.some(Boolean) && !cloudinaryFields.every(Boolean)) {
 }
 if (raw.NODE_ENV === "production" && !cloudinaryFields.every(Boolean)) {
   throw new Error("Configurá Cloudinary antes de iniciar la API en producción.");
+}
+const r2Fields = [raw.R2_ACCOUNT_ID, raw.R2_ACCESS_KEY_ID, raw.R2_SECRET_ACCESS_KEY, raw.R2_BUCKET_NAME];
+if (r2Fields.some(Boolean) && !r2Fields.every(Boolean)) {
+  throw new Error("R2 requiere R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY y R2_BUCKET_NAME juntos.");
 }
 
 if (raw.NODE_ENV !== "test" && (!raw.MONGODB_URI || !raw.AUTH_SECRET)) {

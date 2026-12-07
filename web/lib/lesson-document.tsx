@@ -2,7 +2,9 @@
 
 import { BlockNoteSchema, defaultProps } from "@blocknote/core";
 import { createReactBlockSpec } from "@blocknote/react";
+import { useState } from "react";
 import type { LessonBlockDTO, RichLessonDocument } from "@rozenblum/shared";
+import { apiFetch, getSession } from "./api";
 import { safeHttpUrl } from "./safe-url";
 
 export function youtubeId(value: string): string | null {
@@ -23,6 +25,22 @@ export function youtubeId(value: string): string | null {
   }
 }
 
+function YouTubeEmbed({ videoId, title, channel }: { videoId: string; title: string; channel: string }) {
+  const validId = /^[A-Za-z0-9_-]{11}$/.test(videoId);
+  const [embedError, setEmbedError] = useState(false);
+  if (!validId) return <p role="alert" className="p-5 text-white">Video inválido.</p>;
+  return <>
+    <div className="aspect-video w-full">
+      <iframe className="h-full w-full" src={`https://www.youtube-nocookie.com/embed/${videoId}`} title={title || "Video de YouTube"} allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowFullScreen referrerPolicy="strict-origin-when-cross-origin" loading="lazy" onError={() => setEmbedError(true)} />
+    </div>
+    <div className="px-4 py-2 text-xs text-slate-300">
+      <p>{embedError ? "No se pudo cargar el reproductor." : "Si el video no está disponible, tiene restricciones o no permite inserción, abrilo en YouTube."}</p>
+      <a className="mt-1 inline-block min-h-11 py-3 text-white underline" href={`https://www.youtube.com/watch?v=${videoId}`} target="_blank" rel="noopener noreferrer">Abrir en YouTube</a>
+    </div>
+    {title && <div className="px-4 py-3 text-sm text-white"><p className="font-semibold">{title}</p>{channel && <p className="text-xs text-slate-300">{channel}</p>}</div>}
+  </>;
+}
+
 const YouTubeBlock = createReactBlockSpec(
   {
     type: "youtube",
@@ -31,12 +49,8 @@ const YouTubeBlock = createReactBlockSpec(
   },
   {
     render: ({ block }) => {
-      const id = block.props.videoId;
       return <div contentEditable={false} className="my-3 w-full min-w-0 overflow-hidden rounded-lg bg-slate-900">
-        {/^[A-Za-z0-9_-]{11}$/.test(id)
-          ? <div className="aspect-video w-full"><iframe className="h-full w-full" src={`https://www.youtube-nocookie.com/embed/${id}`} title={block.props.title || "Video de YouTube"} allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowFullScreen referrerPolicy="strict-origin-when-cross-origin" loading="lazy" /></div>
-          : <p className="p-5 text-white">Video inválido</p>}
-        {block.props.title && <div className="px-4 py-3 text-sm text-white"><p className="font-semibold">{block.props.title}</p>{block.props.channel && <p className="text-xs text-slate-300">{block.props.channel}</p>}</div>}
+        <YouTubeEmbed videoId={block.props.videoId} title={block.props.title} channel={block.props.channel} />
       </div>;
     },
   },
@@ -70,9 +84,55 @@ function ExternalFileCard({ url, name, caption }: { url: string; name: string; c
   </div>;
 }
 
+function ProtectedMaterialCard({ courseId, resourceId, name, contentType }: { courseId: number; resourceId: string; name: string; contentType: string }) {
+  const [temporaryUrl, setTemporaryUrl] = useState("");
+  const [expiresAt, setExpiresAt] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const refresh = async () => {
+    setLoading(true);
+    setError("");
+    setTemporaryUrl("");
+    try {
+      const role = getSession()?.user.role;
+      const prefix = role === "alumno" ? "student" : "teacher";
+      const result = await apiFetch<{ url: string; expiresAt: string }>(
+        `/api/${prefix}/courses/${courseId}/materials/${encodeURIComponent(resourceId)}/access`,
+        { auth: true },
+      );
+      setTemporaryUrl(result.url);
+      setExpiresAt(result.expiresAt);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "No se pudo abrir el PDF.");
+    } finally {
+      setLoading(false);
+    }
+  };
+  const isPdf = contentType === "application/pdf";
+  const extension = name.split(".").pop()?.toUpperCase() || "FILE";
+  return <div className="my-3 w-full min-w-0 overflow-hidden rounded-lg border border-[#d8c6aa] bg-white p-3 text-[#173B6C]">
+    <div className="flex flex-wrap items-center gap-3">
+      <span aria-hidden="true" className="flex h-10 w-10 shrink-0 items-center justify-center bg-[#f4ead8] text-[10px] font-bold text-[#9A7435]">{extension}</span>
+      <strong className="min-w-0 flex-1 break-words text-sm">{name || "PDF del curso"}</strong>
+      <button type="button" onClick={() => void refresh()} disabled={loading} className="min-h-11 rounded border border-[#173B6C] px-3 text-sm font-medium disabled:opacity-60">
+        {loading ? "Cargando…" : temporaryUrl ? "Renovar acceso" : isPdf ? "Abrir PDF" : "Preparar descarga"}
+      </button>
+    </div>
+    {error && <p role="alert" className="mt-2 text-sm text-[#72132C]">{error} <button type="button" onClick={() => void refresh()} className="min-h-11 underline">Reintentar</button></p>}
+    {temporaryUrl && <>
+      <p className="mt-2 text-xs text-[#64748b]">Enlace temporal hasta {new Intl.DateTimeFormat("es-AR", { timeStyle: "short", timeZone: "America/Argentina/Buenos_Aires" }).format(new Date(expiresAt))}. Si vence, renová el acceso.</p>
+      {isPdf
+        ? <iframe title={name || "PDF del curso"} src={temporaryUrl} referrerPolicy="no-referrer" className="mt-3 h-[65dvh] min-h-96 w-full rounded border border-[#e5ded2] bg-white sm:h-[70dvh]" />
+        : <a href={temporaryUrl} target="_blank" rel="noopener noreferrer" className="mt-3 inline-flex min-h-11 items-center rounded bg-[#173B6C] px-4 text-sm font-semibold text-white">Descargar archivo</a>}
+    </>}
+  </div>;
+}
+
 const FileBlock = createReactBlockSpec(
-  { type: "file", propSchema: { backgroundColor: defaultProps.backgroundColor, name: { default: "" }, url: { default: "" }, caption: { default: "" } }, content: "none" },
-  { render: ({ block }) => <ExternalFileCard url={block.props.url} name={block.props.name} caption={block.props.caption} /> },
+  { type: "file", propSchema: { backgroundColor: defaultProps.backgroundColor, name: { default: "" }, url: { default: "" }, caption: { default: "" }, protectedResourceId: { default: "" }, contentType: { default: "" }, size: { default: 0, type: "number" }, courseId: { default: 0, type: "number" } }, content: "none" },
+  { render: ({ block }) => block.props.protectedResourceId
+    ? <ProtectedMaterialCard courseId={Number(block.props.courseId)} resourceId={block.props.protectedResourceId} name={block.props.name} contentType={block.props.contentType} />
+    : <ExternalFileCard url={block.props.url} name={block.props.name} caption={block.props.caption} /> },
 );
 
 const VideoBlock = createReactBlockSpec(

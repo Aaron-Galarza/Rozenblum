@@ -176,6 +176,38 @@ export async function apiFetchWithMeta<T>(
   return performFetch<T>(path, options);
 }
 
+export async function uploadProtectedCourseMaterial(courseId: number, file: File): Promise<{ resourceId: string; name: string; contentType: string; size: number }> {
+  const typeByExtension: Record<string, string> = {
+    pdf: "application/pdf",
+    docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    pptx: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+  };
+  const extensionType = typeByExtension[file.name.split(".").pop()?.toLowerCase() ?? ""];
+  const contentType = extensionType ?? file.type ?? "application/octet-stream";
+  const session = getSession();
+  if (!session) {
+    handleMissingSession();
+    throw new ApiClientError(401, "UNAUTHORIZED", "Tu sesión expiró. Volvé a ingresar.");
+  }
+  let response: Response;
+  try {
+    response = await fetch(`${API_URL}/api/teacher/courses/${courseId}/materials`, {
+      method: "POST",
+      headers: {
+        authorization: `Bearer ${session.token}`,
+        "content-type": contentType,
+        "x-file-name": encodeURIComponent(file.name),
+      },
+      body: file,
+    });
+  } catch {
+    throw new ApiClientError(0, "NETWORK_ERROR", "No se pudo conectar para subir el material.");
+  }
+  if (response.status === 401) invalidateSession(session.token, sessionRevision);
+  return responseData(response, { code: "MATERIAL_UPLOAD_FAILED", message: "No se pudo subir el material protegido." });
+}
+
 /** Downloads an authenticated export without trying to parse its CSV as JSON. */
 export async function downloadAuthenticatedFile(path: string, filename: string): Promise<void> {
   const session = getSession();

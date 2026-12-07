@@ -6,3 +6,7 @@ process.env.WEB_PUBLIC_URL = "";
 process.env.CLOUDINARY_CLOUD_NAME = "test-cloud";
 process.env.CLOUDINARY_API_KEY = "1234567890";
 process.env.CLOUDINARY_API_SECRET = "test-only-cloudinary-secret";
+process.env.R2_ACCOUNT_ID = "0123456789abcdef0123456789abcdef";
+process.env.R2_ACCESS_KEY_ID = "test-r2-access-key";
+process.env.R2_SECRET_ACCESS_KEY = "test-only-r2-secret-key";
+process.env.R2_BUCKET_NAME = "rozenblum-test-private";
