@@ -311,9 +311,13 @@ export function conversationToMessages(
     const authorName = messageAuthorName(message, conversation);
     const createdAt = message.createdAt;
     const time = Number.isFinite(Date.parse(createdAt))
-      ? new Intl.DateTimeFormat("es-AR", { timeZone: "America/Argentina/Buenos_Aires",
-        day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false,
-      }).format(new Date(createdAt)) : message.time;
+      ? (() => {
+        const parts = new Intl.DateTimeFormat("es-AR", { timeZone: "America/Argentina/Buenos_Aires",
+          day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit", hour12: false,
+        }).formatToParts(new Date(createdAt));
+        const part = (type: Intl.DateTimeFormatPartTypes) => parts.find((item) => item.type === type)?.value ?? "00";
+        return `${part("day").padStart(2, "0")}/${part("month").padStart(2, "0")}, ${part("hour")}:${part("minute")}`;
+      })() : message.time;
     if (!message.authorEmail || !viewer) {
       return {
         id: message.id,

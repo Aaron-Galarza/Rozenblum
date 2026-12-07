@@ -41,7 +41,8 @@ export async function loadEnrollment(courseIdOrEnrollmentId: string, user: Store
     throw notFound("Inscripción no encontrada.");
   }
   const course = await repos.courses.findById(enrollment.courseId);
-  if (!course || isCourseExpired(course)) {
+  const archive = await repos.courseArchives.findByCourseId(enrollment.courseId);
+  if (!course || archive || isCourseExpired(course)) {
     throw forbidden("Este curso ya finalizó.");
   }
   return enrollment;
@@ -51,13 +52,16 @@ export async function listStudentEnrollments(user: StoredUser): Promise<Enrollme
   const repos = getRepositories();
   const enrollments = await repos.enrollments.listByStudent(user.email);
   const courses = await repos.courses.list();
+  const archives = await repos.courseArchives.list();
   const byId = courseIndex(courses);
+  const archivedCourseIds = new Set(archives.map((archive) => archive.courseId));
 
   return enrollments
     .filter((enrollment) => enrollment.status !== "Pendiente")
     .map((enrollment) => {
       const course = byId.get(enrollment.courseId);
-      return course && !isCourseExpired(course) ? enrollmentToDTO(enrollment, course) : null;
+      return course && !archivedCourseIds.has(course.legacyId) && !isCourseExpired(course)
+        ? enrollmentToDTO(enrollment, course) : null;
     })
     .filter((value): value is EnrollmentDTO => Boolean(value));
 }

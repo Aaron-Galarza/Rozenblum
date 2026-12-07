@@ -14,6 +14,9 @@ type LessonViewerProps = {
   progress: number;
   completed: boolean;
   saving?: boolean;
+  syncRequired?: boolean;
+  progressError?: string;
+  onRetrySync?: () => void;
   onToggleCompleted: () => void;
   onPrevLesson: () => void;
   onNextLesson: () => void;
@@ -79,6 +82,9 @@ export default function LessonViewer({
   progress,
   completed,
   saving,
+  syncRequired,
+  progressError,
+  onRetrySync,
   onToggleCompleted,
   onPrevLesson,
   onNextLesson,
@@ -92,7 +98,7 @@ export default function LessonViewer({
         <h2 className="text-3xl font-bold mb-1" style={{ color: "#FAF8F5", fontFamily: "'Cormorant Garamond', serif" }}>{courseTitle}</h2>
         <p className="text-sm mb-4" style={{ color: "rgba(250,248,245,0.85)" }}>{professor}</p>
         <div>
-          <div className="w-full h-2 rounded-full" style={{ backgroundColor: "rgba(255,255,255,0.2)" }}>
+          <div role="progressbar" aria-label="Progreso del curso" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress} className="w-full h-2 rounded-full" style={{ backgroundColor: "rgba(255,255,255,0.2)" }}>
             <div className="h-2 rounded-full transition-all duration-500" style={{ width: `${progress}%`, backgroundColor: "#B58A43" }} />
           </div>
           <p className="text-xs mt-2" style={{ color: "rgba(250,248,245,0.75)" }}>{progress}% completado</p>
@@ -125,29 +131,34 @@ export default function LessonViewer({
           </div>
 
           {/* Navigation */}
-          <div className="flex items-center justify-between mt-10 gap-3 flex-wrap">
+          {progressError && <div role="alert" className="mt-6 rounded border border-[#72132C]/30 bg-[#fff1f3] p-3 text-sm text-[#72132C]">
+            <p>{progressError}</p>
+            {onRetrySync && <button type="button" disabled={saving} onClick={onRetrySync} className="mt-2 min-h-11 font-medium underline underline-offset-2 disabled:opacity-50">Actualizar progreso</button>}
+          </div>}
+          <div className="mt-10 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
             <button
               onClick={onPrevLesson}
               disabled={!hasPrev}
-              className="px-6 py-3 text-xs font-bold tracking-widest border rounded transition-all duration-200 hover:border-yellow-600 hover:text-yellow-700 disabled:opacity-30 disabled:cursor-not-allowed"
+              className="min-h-11 rounded border px-4 py-3 text-xs font-bold tracking-widest transition-all duration-200 hover:border-yellow-600 hover:text-yellow-700 disabled:cursor-not-allowed disabled:opacity-30"
               style={{ color: "#173B6C", borderColor: "#173B6C" }}
             >
               ← LECCIÓN ANTERIOR
             </button>
             <button
               onClick={onToggleCompleted}
-              disabled={completed || saving}
-              className="px-6 py-3 text-xs font-bold tracking-widest rounded transition-all duration-200 hover:brightness-110 disabled:cursor-default"
+              disabled={saving || syncRequired}
+              aria-pressed={completed}
+              className="min-h-11 rounded px-4 py-3 text-xs font-bold tracking-widest transition-all duration-200 hover:brightness-110 disabled:cursor-wait disabled:opacity-60"
               style={completed
                 ? { color: "#22c55e", backgroundColor: "#FFFFFF", border: "2px solid #22c55e" }
                 : { backgroundColor: "#B58A43", color: "#173B6C" }}
             >
-              {saving ? "GUARDANDO..." : completed ? "✓ COMPLETADA" : "MARCAR COMO COMPLETADA"}
+              {saving ? "GUARDANDO..." : completed ? "✓ COMPLETADA · DESMARCAR" : "MARCAR COMO COMPLETADA"}
             </button>
             <button
               onClick={onNextLesson}
               disabled={!hasNext}
-              className="px-6 py-3 text-xs font-bold tracking-widest border rounded transition-all duration-200 hover:border-yellow-600 hover:text-yellow-700 disabled:opacity-30 disabled:cursor-not-allowed"
+              className="min-h-11 rounded border px-4 py-3 text-xs font-bold tracking-widest transition-all duration-200 hover:border-yellow-600 hover:text-yellow-700 disabled:cursor-not-allowed disabled:opacity-30"
               style={{ color: "#173B6C", borderColor: "#173B6C" }}
             >
               SIGUIENTE LECCIÓN →
