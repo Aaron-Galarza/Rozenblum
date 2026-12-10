@@ -1,11 +1,11 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { AdminOverviewDTO, ArchivedCourseDTO, CourseDTO, CourseDetailDTO, OrderStatus } from "@rozenblum/shared";
 import type { AdminSection } from "../../types";
 import { NAV_ITEMS } from "./nav";
-import { IconAdminNav } from "../../components/icons";
+import { IconAdminNav, IconBell } from "../../components/icons";
 import BrandLogo from "../../components/ui/BrandLogo";
 import SimpleFooter from "../../components/layout/SimpleFooter";
 import { ApiClientError, apiFetch, apiFetchWithMeta, clearSession, errorMessage } from "../../lib/api";
@@ -21,12 +21,17 @@ import ReportesSection from "./sections/ReportesSection";
 import EquipoSection from "./sections/EquipoSection";
 import AreasSection from "./sections/AreasSection";
 
+const ADMIN_READ_NOTIFICATIONS_KEY = "rozenblum.admin.read-enrollments";
+
 export default function AdminView() {
   const router = useRouter();
   const { session, ready } = useSession("admin");
   const [section, setSection] = useState<AdminSection>("dashboard");
   const [tableTab, setTableTab] = useState<"ordenes" | "inscripciones">("ordenes");
   const [showUserMenu, setShowUserMenu] = useState(false);
+  const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const [readNotificationIds, setReadNotificationIds] = useState<string[]>([]);
+  const notificationsRef = useRef<HTMLDivElement>(null);
   const [overview, setOverview] = useState<AdminOverviewDTO | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -46,8 +51,48 @@ export default function AdminView() {
     void load().finally(() => setLoading(false));
   }, [ready, load]);
 
+  useEffect(() => {
+    try {
+      const stored = window.localStorage.getItem(ADMIN_READ_NOTIFICATIONS_KEY);
+      const parsed: unknown = stored ? JSON.parse(stored) : [];
+      if (Array.isArray(parsed)) setReadNotificationIds(parsed.filter((id): id is string => typeof id === "string"));
+    } catch {
+      setReadNotificationIds([]);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!notificationsOpen) return;
+    const closeOnOutsideClick = (event: PointerEvent) => {
+      if (event.target instanceof Node && !notificationsRef.current?.contains(event.target)) setNotificationsOpen(false);
+    };
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setNotificationsOpen(false);
+    };
+    document.addEventListener("pointerdown", closeOnOutsideClick);
+    document.addEventListener("keydown", closeOnEscape);
+    return () => {
+      document.removeEventListener("pointerdown", closeOnOutsideClick);
+      document.removeEventListener("keydown", closeOnEscape);
+    };
+  }, [notificationsOpen]);
+
   const pageTitle = NAV_ITEMS.find((n) => n.key === section)?.label ?? "Dashboard";
-  const notificationCount = overview?.dashboard.nuevasInscripciones ?? 0;
+  const notifications = overview?.dashboard.inscripciones.slice(0, Math.min(20, overview.dashboard.nuevasInscripciones)) ?? [];
+  const unreadNotifications = notifications.filter((notification) => !readNotificationIds.includes(notification.id));
+  const markNotificationsRead = (ids: string[]) => {
+    setReadNotificationIds((current) => {
+      const next = [...new Set([...current, ...ids])].slice(-500);
+      try { window.localStorage.setItem(ADMIN_READ_NOTIFICATIONS_KEY, JSON.stringify(next)); } catch { /* Keep in-memory state if storage is unavailable. */ }
+      return next;
+    });
+  };
+
+  const openInscripciones = () => {
+    setSection("dashboard");
+    setTableTab("inscripciones");
+    setNotificationsOpen(false);
+  };
 
   const logout = () => {
     clearSession();
@@ -65,11 +110,43 @@ export default function AdminView() {
         </button>
         <h1 className="text-lg font-medium hidden sm:block" style={{ color: "#173B6C", fontFamily: "'Cormorant Garamond', serif" }}>{pageTitle}</h1>
         <div className="flex items-center gap-4">
-          <div className="relative">
-            <svg viewBox="0 0 24 24" fill="none" stroke="#173B6C" strokeWidth="1.5" className="w-6 h-6" aria-hidden="true"><path d="M18 8A6 6 0 006 8c0 7-3 9-3 9h18s-3-2-3-9" /><path d="M13.73 21a2 2 0 01-3.46 0" /></svg>
-            {notificationCount > 0 && (
-              <div className="absolute -top-1 -right-1 w-4 h-4 rounded-full flex items-center justify-center text-[9px] font-bold" style={{ backgroundColor: "#B58A43", color: "#FAF8F5" }}>{notificationCount}</div>
-            )}
+          <div ref={notificationsRef} className="relative">
+            <button
+              type="button"
+              onClick={() => setNotificationsOpen((open) => !open)}
+              aria-label={`Notificaciones${unreadNotifications.length ? `, ${unreadNotifications.length} sin leer` : ""}`}
+              aria-expanded={notificationsOpen}
+              aria-controls="admin-notifications-panel"
+              className="relative flex h-11 w-11 items-center justify-center rounded-full text-[#173B6C] transition-colors hover:bg-[#173B6C]/5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#B58A43]"
+            >
+              <IconBell className="h-5 w-5" />
+              {unreadNotifications.length > 0 && <span className="absolute right-0.5 top-0.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-[#B58A43] px-1 text-[10px] font-bold text-[#FAF8F5]">{unreadNotifications.length > 99 ? "99+" : unreadNotifications.length}</span>}
+            </button>
+            {notificationsOpen && <section id="admin-notifications-panel" role="dialog" aria-label="Notificaciones de inscripciones" className="absolute right-0 top-12 z-[60] w-[min(22rem,calc(100vw-1.5rem))] overflow-hidden rounded-xl border border-[#173B6C]/10 bg-white shadow-2xl">
+              <div className="flex items-center justify-between border-b border-[#173B6C]/10 px-4 py-3">
+                <div>
+                  <h2 className="text-sm font-semibold text-[#173B6C]">Notificaciones</h2>
+                  <p className="text-xs text-[#64748b]">Inscripciones de los últimos 7 días</p>
+                </div>
+                <button type="button" onClick={() => setNotificationsOpen(false)} aria-label="Cerrar notificaciones" className="flex h-10 w-10 items-center justify-center rounded-full text-xl text-[#64748b] hover:bg-slate-100">×</button>
+              </div>
+              <div className="max-h-[min(60dvh,24rem)] overflow-y-auto overscroll-contain">
+                {unreadNotifications.length === 0 ? <p className="px-4 py-8 text-center text-sm text-[#64748b]">No hay notificaciones nuevas.</p> : unreadNotifications.map((notification) => (
+                  <button key={notification.id} type="button" onClick={() => { markNotificationsRead([notification.id]); openInscripciones(); }} className="flex min-h-16 w-full items-start gap-3 border-b border-[#173B6C]/5 px-4 py-3 text-left transition-colors hover:bg-[#FAF8F5] focus-visible:bg-[#FAF8F5] focus-visible:outline-none">
+                    <span aria-hidden="true" className="mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full bg-[#B58A43]" />
+                    <span className="min-w-0 flex-1">
+                      <span className="block break-words text-sm font-medium text-[#173B6C]">Nueva inscripción: {notification.alumno}</span>
+                      <span className="mt-0.5 block break-words text-xs text-[#64748b]">{notification.curso} · {notification.fecha}</span>
+                    </span>
+                    <span className="mt-1 text-xs font-semibold text-[#9A7435]">Abrir</span>
+                  </button>
+                ))}
+              </div>
+              <div className="flex items-center justify-between gap-2 border-t border-[#173B6C]/10 bg-[#FAF8F5] p-2">
+                <button type="button" onClick={openInscripciones} className="min-h-10 rounded px-3 text-xs font-semibold text-[#173B6C] hover:bg-white">Ver inscripciones</button>
+                <button type="button" disabled={unreadNotifications.length === 0} onClick={() => markNotificationsRead(notifications.map((notification) => notification.id))} className="min-h-10 rounded px-3 text-xs font-semibold text-[#72132C] hover:bg-white disabled:cursor-not-allowed disabled:opacity-40">Limpiar</button>
+              </div>
+            </section>}
           </div>
           <div className="relative">
             <button onClick={() => setShowUserMenu(!showUserMenu)} aria-label="Menú de usuario" aria-expanded={showUserMenu} className="flex min-h-11 items-center gap-2">

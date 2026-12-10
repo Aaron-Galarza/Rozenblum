@@ -20,7 +20,7 @@ type ChatSidebarProps = {
 export default function ChatSidebar({ messages, chatMsg, onChatMsgChange, onSend, loading, sending, error, onRetry, conversationKey, connectionState }: ChatSidebarProps) {
   const chatScroll = useChatScroll<HTMLDivElement>(messages, conversationKey);
   return (
-    <aside className="flex h-[min(34rem,65dvh)] min-h-64 w-full flex-shrink-0 flex-col lg:h-auto lg:min-h-0 lg:w-80" style={{ backgroundColor: "#FFFFFF", borderLeft: "2px solid #B58A43" }}>
+    <aside className="flex h-full min-h-0 w-full flex-shrink-0 flex-col lg:min-h-0 lg:w-80" style={{ backgroundColor: "#FFFFFF", borderLeft: "2px solid #B58A43" }}>
       <div className="px-5 py-4 flex-shrink-0" style={{ borderBottom: "1px solid rgba(23,59,108,0.08)" }}>
         <h4 className="text-lg font-semibold" style={{ color: "#173B6C", fontFamily: "'Cormorant Garamond', serif" }}>Contactar al Profesor</h4>
         <p role="status" className="mt-1 text-[11px]" style={{ color: connectionState === "live" ? "#27704A" : "#8A6529" }}>
@@ -37,7 +37,7 @@ export default function ChatSidebar({ messages, chatMsg, onChatMsgChange, onSend
       </div>
 
       {/* Input */}
-      <div className="flex-shrink-0 p-4 flex items-center gap-2" style={{ borderTop: "1px solid #E0E0E0" }}>
+      <div className="flex flex-shrink-0 items-center gap-2 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:p-4" style={{ borderTop: "1px solid #E0E0E0" }}>
         <input
           aria-label="Mensaje para el profesor"
           value={chatMsg}
@@ -54,7 +54,7 @@ export default function ChatSidebar({ messages, chatMsg, onChatMsgChange, onSend
           aria-label={sending ? "Enviando mensaje" : "Enviar mensaje"}
           disabled={sending || !chatMsg.trim()}
           onClick={onSend}
-          className="w-10 h-10 flex items-center justify-center rounded-full transition-all duration-200 hover:scale-105 disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:scale-100"
+          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full transition-all duration-200 hover:scale-105 disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:scale-100"
           style={{ backgroundColor: "#B58A43", color: "#FAF8F5" }}
         >
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="w-4 h-4">

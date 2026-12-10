@@ -92,11 +92,11 @@ export default function LessonViewer({
   hasNext,
 }: LessonViewerProps) {
   return (
-    <main className="min-w-0 flex-1 lg:overflow-y-auto">
+    <main className="h-full min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto">
       {/* Course header gradient */}
-      <div className="px-4 py-6 sm:px-10 sm:py-8" style={{ background: "linear-gradient(135deg, #173B6C 0%, #1e4d8c 100%)" }}>
-        <h2 className="text-3xl font-bold mb-1" style={{ color: "#FAF8F5", fontFamily: "'Cormorant Garamond', serif" }}>{courseTitle}</h2>
-        <p className="text-sm mb-4" style={{ color: "rgba(250,248,245,0.85)" }}>{professor}</p>
+      <div className="px-4 py-4 sm:px-10 sm:py-8" style={{ background: "linear-gradient(135deg, #173B6C 0%, #1e4d8c 100%)" }}>
+        <h2 className="mb-1 break-words text-xl font-bold sm:text-3xl" style={{ color: "#FAF8F5", fontFamily: "'Cormorant Garamond', serif" }}>{courseTitle}</h2>
+        <p className="mb-3 text-xs sm:mb-4 sm:text-sm" style={{ color: "rgba(250,248,245,0.85)" }}>{professor}</p>
         <div>
           <div role="progressbar" aria-label="Progreso del curso" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress} className="w-full h-2 rounded-full" style={{ backgroundColor: "rgba(255,255,255,0.2)" }}>
             <div className="h-2 rounded-full transition-all duration-500" style={{ width: `${progress}%`, backgroundColor: "#B58A43" }} />
@@ -106,10 +106,10 @@ export default function LessonViewer({
       </div>
 
       {/* Lesson content */}
-      <div className="max-w-3xl px-3 py-5 sm:p-8">
-        <div className="rounded-lg p-4 shadow-sm sm:p-8" style={{ backgroundColor: "#FFFFFF" }}>
+      <div className="mx-auto w-full max-w-3xl px-3 py-3 sm:p-8">
+        <div className="min-w-0 rounded-lg p-3 shadow-sm sm:p-8" style={{ backgroundColor: "#FFFFFF" }}>
           <div className="flex items-center gap-3 mb-6 flex-wrap">
-            <h3 className="text-2xl font-medium" style={{ color: "#173B6C", fontFamily: "'Cormorant Garamond', serif" }}>
+            <h3 className="min-w-0 break-words text-xl font-medium sm:text-2xl" style={{ color: "#173B6C", fontFamily: "'Cormorant Garamond', serif" }}>
               Lección {selectedLesson.id}: {selectedLesson.title}
             </h3>
           </div>

@@ -21,6 +21,7 @@ export default function AlumnoView() {
   const [enrollments, setEnrollments] = useState<EnrollmentDTO[]>([]);
   const [selectedEnrollmentId, setSelectedEnrollmentId] = useState<string>("");
   const [selectedLessonId, setSelectedLessonId] = useState<string>("");
+  const [mobilePanel, setMobilePanel] = useState<"program" | "lesson" | "chat">("lesson");
   const [expandedModules, setExpandedModules] = useState<number[]>([]);
   const [chatMsg, setChatMsg] = useState("");
   const [loading, setLoading] = useState(true);
@@ -114,7 +115,10 @@ export default function AlumnoView() {
   const toggleModule = (id: number) =>
     setExpandedModules((prev) => (prev.includes(id) ? prev.filter((m) => m !== id) : [...prev, id]));
 
-  const selectLesson = (lesson: Lesson) => setSelectedLessonId(lesson.id);
+  const selectLesson = (lesson: Lesson) => {
+    setSelectedLessonId(lesson.id);
+    setMobilePanel("lesson");
+  };
 
   const currentIdx = selectedLesson
     ? availableLessons.findIndex((lesson) => lesson.id === selectedLesson.id)
@@ -251,58 +255,84 @@ export default function AlumnoView() {
         </div>
       ) : (
         <>
-          <div className="flex min-h-0 flex-1 flex-col overflow-y-auto lg:flex-row lg:overflow-hidden">
-            <ModuleSidebar
-              modules={modules}
-              expandedModules={expandedModules}
-              selectedLesson={selectedLesson}
-              onToggleModule={toggleModule}
-              onSelectLesson={selectLesson}
-              courseTitle={enrollment.courseTitle}
-              courseId={enrollment.courseId}
-              courseImg={enrollment.courseImg}
-              progress={enrollment.progress}
-              statusLabel={enrollment.status === "Completado" ? "COMPLETADO" : "EN CURSO"}
-              expiresAt={enrollment.expiresAt}
-              courses={enrollments.map((item) => ({ id: item.courseId, title: item.courseTitle }))}
-              onSelectCourse={(courseId) => {
-                const next = enrollments.find((item) => item.courseId === courseId);
-                if (next) {
-                  setSelectedEnrollmentId(next.id);
-                  setSelectedLessonId("");
-                }
-              }}
-            />
+          <nav aria-label="Vistas del aula" className="flex shrink-0 gap-1 border-b border-[#e5ded2] bg-white p-2 lg:hidden">
+            {([
+              ["program", "Programa"],
+              ["lesson", "Lección"],
+              ["chat", "Mensajes"],
+            ] as const).map(([panel, label]) => (
+              <button
+                key={panel}
+                type="button"
+                aria-pressed={mobilePanel === panel}
+                onClick={() => setMobilePanel(panel)}
+                className={`relative min-h-11 flex-1 rounded px-2 text-xs font-semibold transition-colors ${mobilePanel === panel ? "bg-[#173B6C] text-white" : "text-[#173B6C] hover:bg-[#f5f1e9]"}`}
+              >
+                {label}
+                {panel === "chat" && messages.length > 0 && <span className="ml-1 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-[#B58A43] px-1 text-[10px] text-[#173B6C]">{messages.length > 99 ? "99+" : messages.length}</span>}
+              </button>
+            ))}
+          </nav>
 
-            <LessonViewer
-              selectedLesson={selectedLesson}
-              courseTitle={enrollment.courseTitle}
-              professor={enrollment.courseProfessor}
-              progress={enrollment.progress}
-              completed={selectedLesson.done}
-              saving={saving}
-              syncRequired={syncRequired}
-              progressError={progressError}
-              onRetrySync={() => void syncProgress()}
-              onToggleCompleted={() => void handleComplete()}
-              onPrevLesson={goPrev}
-              onNextLesson={goNext}
-              hasPrev={hasPrev}
-              hasNext={hasNext}
-            />
+          <div className="flex min-h-0 flex-1 overflow-hidden lg:flex-row">
+            <div className={`${mobilePanel === "program" ? "flex" : "hidden"} min-h-0 w-full shrink-0 flex-col lg:flex lg:w-72`}>
+              <ModuleSidebar
+                modules={modules}
+                expandedModules={expandedModules}
+                selectedLesson={selectedLesson}
+                onToggleModule={toggleModule}
+                onSelectLesson={selectLesson}
+                courseTitle={enrollment.courseTitle}
+                courseId={enrollment.courseId}
+                courseImg={enrollment.courseImg}
+                progress={enrollment.progress}
+                statusLabel={enrollment.status === "Completado" ? "COMPLETADO" : "EN CURSO"}
+                expiresAt={enrollment.expiresAt}
+                courses={enrollments.map((item) => ({ id: item.courseId, title: item.courseTitle }))}
+                onSelectCourse={(courseId) => {
+                  const next = enrollments.find((item) => item.courseId === courseId);
+                  if (next) {
+                    setSelectedEnrollmentId(next.id);
+                    setSelectedLessonId("");
+                    setMobilePanel("lesson");
+                  }
+                }}
+              />
+            </div>
 
-            <ChatSidebar
-              conversationKey={chatPath}
-              messages={messages}
-              loading={chatLoading}
-              sending={chatSending}
-              error={chatError}
-              connectionState={chatConnectionState}
-              onRetry={retryChat}
-              chatMsg={chatMsg}
-              onChatMsgChange={setChatMsg}
-              onSend={() => void sendMessage()}
-            />
+            <div className={`${mobilePanel === "lesson" ? "flex" : "hidden"} min-h-0 min-w-0 flex-1 lg:flex`}>
+              <LessonViewer
+                selectedLesson={selectedLesson}
+                courseTitle={enrollment.courseTitle}
+                professor={enrollment.courseProfessor}
+                progress={enrollment.progress}
+                completed={selectedLesson.done}
+                saving={saving}
+                syncRequired={syncRequired}
+                progressError={progressError}
+                onRetrySync={() => void syncProgress()}
+                onToggleCompleted={() => void handleComplete()}
+                onPrevLesson={goPrev}
+                onNextLesson={goNext}
+                hasPrev={hasPrev}
+                hasNext={hasNext}
+              />
+            </div>
+
+            <div className={`${mobilePanel === "chat" ? "flex" : "hidden"} min-h-0 w-full shrink-0 flex-col lg:flex lg:w-80`}>
+              <ChatSidebar
+                conversationKey={chatPath}
+                messages={messages}
+                loading={chatLoading}
+                sending={chatSending}
+                error={chatError}
+                connectionState={chatConnectionState}
+                onRetry={retryChat}
+                chatMsg={chatMsg}
+                onChatMsgChange={setChatMsg}
+                onSend={() => void sendMessage()}
+              />
+            </div>
           </div>
 
           {enrollment.progress >= 100 && (

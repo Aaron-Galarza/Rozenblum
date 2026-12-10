@@ -174,10 +174,10 @@ export default function ProfesorView() {
       {/* ── BODY ── */}
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden lg:flex-row">
         {/* ── SIDEBAR ── */}
-        <aside className="w-full shrink-0 overflow-x-auto lg:w-72 lg:overflow-x-hidden lg:overflow-y-auto" style={{ backgroundColor: "#FFFFFF", borderRight: "1px solid #E0E0E0" }}>
-          <nav aria-label="Cursos del profesor" className="flex w-max items-center gap-2 p-2 lg:block lg:w-auto lg:p-5">
+        <aside className="w-full shrink-0 overflow-x-auto border-b border-[#e5ded2] lg:w-72 lg:overflow-x-hidden lg:overflow-y-auto lg:border-b-0" style={{ backgroundColor: "#FFFFFF", borderRight: "1px solid #E0E0E0" }}>
+          <nav aria-label="Cursos del profesor" className="flex w-max snap-x snap-mandatory items-center gap-2 p-2 lg:block lg:w-auto lg:snap-none lg:p-5">
             <p className="mb-4 hidden text-[10px] font-bold uppercase tracking-widest lg:block" style={{ color: "#B58A43" }}>Mis Cursos</p>
-            <button onClick={() => setTab("dashboard")} className="order-first min-h-11 w-32 shrink-0 px-3 py-2.5 text-xs font-medium tracking-wide transition-all hover:brightness-110 lg:order-last lg:mt-6 lg:w-full" style={{ backgroundColor: "#B58A43", color: "#FAF8F5" }}>
+            <button onClick={() => setTab("dashboard")} aria-current={tab === "dashboard" ? "page" : undefined} className="order-first min-h-14 w-28 shrink-0 snap-start rounded-lg px-3 py-2.5 text-xs font-semibold tracking-wide transition-all hover:brightness-110 lg:order-last lg:mt-6 lg:min-h-11 lg:w-full lg:rounded-none" style={{ backgroundColor: "#B58A43", color: "#FAF8F5", outline: tab === "dashboard" ? "2px solid #173B6C" : undefined, outlineOffset: tab === "dashboard" ? "2px" : undefined }}>
               DASHBOARD
             </button>
             <div className="contents lg:block lg:space-y-3">
@@ -186,14 +186,15 @@ export default function ProfesorView() {
                   key={course.id}
                   onClick={() => void openCourse(course.id)}
                   aria-current={tab === "course" && selectedCourseId === course.id ? "page" : undefined}
-                  className="min-h-11 w-44 shrink-0 rounded p-3 text-left transition-colors hover:opacity-80 lg:w-full"
+                  className="min-h-14 w-52 shrink-0 snap-start rounded-lg border p-3 text-left transition-colors hover:opacity-80 lg:min-h-11 lg:w-full lg:rounded lg:border-0"
                   style={{
                     backgroundColor: tab === "course" && selectedCourseId === course.id ? "rgba(181,138,67,0.08)" : "transparent",
                     borderLeft: tab === "course" && selectedCourseId === course.id ? "4px solid #B58A43" : "4px solid transparent",
+                    borderColor: tab === "course" && selectedCourseId === course.id ? "rgba(181,138,67,0.5)" : "rgba(23,59,108,0.1)",
                   }}
                 >
-                  <p className="text-sm font-semibold" style={{ color: "#173B6C", fontFamily: "'Cormorant Garamond', serif" }}>{course.title}</p>
-                  <p className="text-xs mt-0.5" style={{ color: "rgba(23,59,108,0.55)" }}>{course.students} alumnos · {course.completion}% completado</p>
+                  <p className="truncate text-sm font-semibold" style={{ color: "#173B6C", fontFamily: "'Cormorant Garamond', serif" }}>{course.title}</p>
+                  <p className="mt-0.5 text-[11px] lg:text-xs" style={{ color: "rgba(23,59,108,0.55)" }}>{course.students} alumnos · {course.completion}% completado</p>
                 </button>
               ))}
             </div>
@@ -201,7 +202,7 @@ export default function ProfesorView() {
         </aside>
 
         {/* ── MAIN ── */}
-        <main className="min-w-0 flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8">
+        <main className="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain p-3 sm:p-6 lg:p-8">
           <details className="mb-4 rounded border border-[#e0e0e0] bg-white p-3 xl:hidden">
             <summary className="cursor-pointer text-sm font-medium text-[#173B6C]">Notificaciones ({dashboard?.notifications.length ?? 0})</summary>
             {(dashboard?.notifications ?? []).length === 0

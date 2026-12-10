@@ -39,7 +39,7 @@ export default function ModuleSidebar({
   const router = useRouter();
 
   return (
-    <aside className="max-h-[40dvh] w-full shrink-0 overflow-y-auto overscroll-contain lg:max-h-none lg:w-72" style={{ backgroundColor: "#FFFFFF", borderRight: "1px solid #E0E0E0" }}>
+    <aside className="h-full max-h-none w-full min-h-0 shrink-0 overflow-y-auto overscroll-contain lg:w-72" style={{ backgroundColor: "#FFFFFF", borderRight: "1px solid #E0E0E0" }}>
       <div className="p-4">
         <button
           onClick={() => router.push("/catalogo")}
@@ -71,7 +71,7 @@ export default function ModuleSidebar({
 
         {/* Course thumbnail */}
         <div className="rounded p-3 mb-4" style={{ backgroundColor: "#F5F5F5", borderLeft: "4px solid #B58A43" }}>
-          <div className="w-full h-24 rounded mb-2 overflow-hidden" style={{ backgroundColor: "#D0D0D0" }}>
+          <div className="hidden h-24 w-full overflow-hidden rounded mb-2 lg:block" style={{ backgroundColor: "#D0D0D0" }}>
             {courseImg && (
               <img src={optimizedImage(courseImg, 320)} alt={courseTitle} className="w-full h-full object-cover" />
             )}
