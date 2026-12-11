@@ -22,6 +22,8 @@ export default function AlumnoView() {
   const [selectedEnrollmentId, setSelectedEnrollmentId] = useState<string>("");
   const [selectedLessonId, setSelectedLessonId] = useState<string>("");
   const [mobilePanel, setMobilePanel] = useState<"program" | "lesson" | "chat">("lesson");
+  const [chatMinimized, setChatMinimized] = useState(false);
+  const [readMessageIds, setReadMessageIds] = useState<string[]>([]);
   const [expandedModules, setExpandedModules] = useState<number[]>([]);
   const [chatMsg, setChatMsg] = useState("");
   const [loading, setLoading] = useState(true);
@@ -51,6 +53,31 @@ export default function AlumnoView() {
     : null;
   const { messages, loading: chatLoading, sending: chatSending, error: chatError, connectionState: chatConnectionState,
     sendMessage: postChatMessage, retry: retryChat } = useLiveChat(chatPath);
+  const messageReadStorageKey = `rozenblum.student.read-messages.${session?.user.email ?? "guest"}.${enrollment?.id ?? "none"}`;
+
+  useEffect(() => {
+    try {
+      const parsed: unknown = JSON.parse(window.localStorage.getItem(messageReadStorageKey) ?? "[]");
+      setReadMessageIds(Array.isArray(parsed) ? parsed.filter((id): id is string => typeof id === "string") : []);
+    } catch {
+      setReadMessageIds([]);
+    }
+  }, [messageReadStorageKey]);
+
+  const incomingMessages = messages.filter((message) => message.from === "prof");
+  const unreadMessages = incomingMessages.filter((message) => !readMessageIds.includes(message.id));
+  const markMessagesRead = (ids: string[]) => {
+    setReadMessageIds((current) => {
+      const next = [...new Set([...current, ...ids])].slice(-500);
+      try { window.localStorage.setItem(messageReadStorageKey, JSON.stringify(next)); } catch { /* Keep in-memory state if storage is unavailable. */ }
+      return next;
+    });
+  };
+  const openStudentMessages = (ids: string[] = []) => {
+    markMessagesRead(ids);
+    setMobilePanel("chat");
+    setChatMinimized(false);
+  };
 
   const modules: CourseModuleView[] = useMemo(
     () =>
@@ -217,7 +244,28 @@ export default function AlumnoView() {
             <>Mis Cursos</>
           )
         }
-        notificationCount={messages.filter((m) => m.from === "prof").length}
+        notificationCount={unreadMessages.length}
+        notificationsLabel="Mensajes del profesor"
+        notificationPanel={
+          <>
+            <div className="flex items-center justify-between border-b border-[#173B6C]/10 px-4 py-3">
+              <div><h2 className="text-sm font-semibold text-[#173B6C]">Mensajes del profesor</h2><p className="text-xs text-[#64748b]">Novedades de este curso</p></div>
+              <button type="button" onClick={() => openStudentMessages(unreadMessages.map((message) => message.id))} className="min-h-10 rounded px-2 text-xs font-semibold text-[#173B6C] hover:bg-[#FAF8F5]">Abrir chat</button>
+            </div>
+            <div className="max-h-[min(55dvh,22rem)] overflow-y-auto overscroll-contain">
+              {unreadMessages.length === 0 ? <p className="px-4 py-7 text-center text-sm text-[#64748b]">No hay mensajes nuevos.</p> : unreadMessages.slice(-8).reverse().map((message) => (
+                <button key={message.id} type="button" onClick={() => openStudentMessages([message.id])} className="block min-h-14 w-full border-b border-[#173B6C]/5 px-4 py-3 text-left hover:bg-[#FAF8F5]">
+                  <span className="block break-words text-sm font-medium text-[#173B6C]">{message.text}</span>
+                  <span className="mt-1 block text-xs text-[#64748b]">{message.authorName} · {message.time}</span>
+                </button>
+              ))}
+            </div>
+            <div className="flex justify-between border-t border-[#173B6C]/10 bg-[#FAF8F5] p-2">
+              <button type="button" onClick={() => openStudentMessages(unreadMessages.map((message) => message.id))} className="min-h-10 rounded px-3 text-xs font-semibold text-[#173B6C] hover:bg-white">Ver mensajes</button>
+              <button type="button" disabled={!unreadMessages.length} onClick={() => markMessagesRead(incomingMessages.map((message) => message.id))} className="min-h-10 rounded px-3 text-xs font-semibold text-[#72132C] hover:bg-white disabled:opacity-40">Limpiar</button>
+            </div>
+          </>
+        }
         userInitials={session?.user.initials ?? ""}
         userName={`Alumno: ${session?.user.name ?? ""}`}
       />
@@ -269,7 +317,7 @@ export default function AlumnoView() {
                 className={`relative min-h-11 flex-1 rounded px-2 text-xs font-semibold transition-colors ${mobilePanel === panel ? "bg-[#173B6C] text-white" : "text-[#173B6C] hover:bg-[#f5f1e9]"}`}
               >
                 {label}
-                {panel === "chat" && messages.length > 0 && <span className="ml-1 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-[#B58A43] px-1 text-[10px] text-[#173B6C]">{messages.length > 99 ? "99+" : messages.length}</span>}
+                {panel === "chat" && unreadMessages.length > 0 && <span className="ml-1 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-[#B58A43] px-1 text-[10px] text-[#173B6C]">{unreadMessages.length > 99 ? "99+" : unreadMessages.length}</span>}
               </button>
             ))}
           </nav>
@@ -319,7 +367,7 @@ export default function AlumnoView() {
               />
             </div>
 
-            <div className={`${mobilePanel === "chat" ? "flex" : "hidden"} min-h-0 w-full shrink-0 flex-col lg:flex lg:w-80`}>
+            <div className={`${mobilePanel === "chat" ? "flex" : "hidden"} min-h-0 w-full shrink-0 flex-col lg:flex ${chatMinimized ? "lg:w-16" : "lg:w-80"}`}>
               <ChatSidebar
                 conversationKey={chatPath}
                 messages={messages}
@@ -327,6 +375,8 @@ export default function AlumnoView() {
                 sending={chatSending}
                 error={chatError}
                 connectionState={chatConnectionState}
+                minimized={chatMinimized}
+                onToggleMinimized={() => setChatMinimized((minimized) => !minimized)}
                 onRetry={retryChat}
                 chatMsg={chatMsg}
                 onChatMsgChange={setChatMsg}

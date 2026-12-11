@@ -238,10 +238,12 @@ export default function LandingPage() {
               ))}
             </div>
           </div>
-          <div className="relative hidden min-w-0 lg:block">
-            {homeContent?.brand.heroImage && <img src={optimizedImage(homeContent.brand.heroImage, 960)} srcSet={responsiveImageSet(homeContent.brand.heroImage)} sizes="(max-width: 1024px) 100vw, 50vw" alt="Despacho jurídico moderno" className="w-full object-cover" style={{ height: 560 }} />}
-            <div className="absolute -bottom-4 -right-4 w-40 h-40 border-2 pointer-events-none" style={{ borderColor: "#B58A43" }} />
-            <div className="absolute bottom-8 left-8 px-6 py-5" style={{ backgroundColor: "#173B6C" }}>
+          <div className="relative mx-auto mt-2 w-full max-w-[22rem] min-w-0 lg:mt-0 lg:max-w-[24rem]">
+            {homeContent?.brand.heroImage && <div className="aspect-[9/16] w-full overflow-hidden bg-[#e7e0d5]">
+              <img src={optimizedImage(homeContent.brand.heroImage, 960)} srcSet={responsiveImageSet(homeContent.brand.heroImage)} sizes="(max-width: 1024px) 88vw, 24rem" alt="Fachada del Estudio Jurídico Rozenblum" className="h-full w-full object-cover object-center" />
+            </div>}
+            <div className="pointer-events-none absolute -bottom-4 -right-4 hidden h-40 w-40 border-2 lg:block" style={{ borderColor: "#B58A43" }} />
+            <div className="absolute bottom-8 left-4 hidden px-6 py-5 lg:block lg:left-8" style={{ backgroundColor: "#173B6C" }}>
               <p className="text-xs tracking-widest uppercase" style={{ color: "#B58A43" }}>Fundado en</p>
               <p className="text-4xl font-light mt-1" style={{ color: "#FAF8F5", fontFamily: "'Cormorant Garamond', serif" }}>{homeContent?.brand.foundedYear}</p>
             </div>

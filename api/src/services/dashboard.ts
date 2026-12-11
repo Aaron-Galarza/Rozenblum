@@ -134,6 +134,7 @@ export async function getTeacherDashboard(user: StoredUser): Promise<TeacherDash
   for (const order of orders.filter((item) => courseIds.has(item.courseId)).slice(0, 2)) {
     notifications.push({
       id: `ord_${order.id}`,
+      courseId: order.courseId,
       icon: "enrollment",
       text: `Nuevo alumno inscripto: ${order.alumno} — ${order.curso}`,
       time: formatTime(order.createdAt),
@@ -143,6 +144,7 @@ export async function getTeacherDashboard(user: StoredUser): Promise<TeacherDash
   for (const conversation of studentMessages.slice(0, 2)) {
     notifications.push({
       id: `msg_${conversation.id}`,
+      courseId: conversation.courseId,
       icon: "message",
       text: `Nuevo mensaje de ${conversation.studentName}`,
       time: formatTime(conversation.messages.at(-1)?.createdAt ?? new Date().toISOString()),

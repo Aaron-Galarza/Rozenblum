@@ -104,12 +104,12 @@ export default function AdminView() {
   return (
     <div className="flex h-[100dvh] min-h-0 flex-col overflow-hidden" style={{ backgroundColor: "#FAF8F5", fontFamily: "'Roboto', sans-serif" }}>
       {/* ── HEADER ── */}
-      <header className="z-40 flex h-[70px] shrink-0 items-center justify-between gap-3 px-4 sm:px-6" style={{ backgroundColor: "#FAF8F5", borderBottom: "2px solid #B58A43" }}>
+        <header className="z-40 flex h-[64px] shrink-0 items-center justify-between gap-2 px-3 sm:h-[70px] sm:gap-3 sm:px-6" style={{ backgroundColor: "#FAF8F5", borderBottom: "2px solid #B58A43" }}>
         <button onClick={() => router.push("/")} className="flex items-center gap-3">
           <BrandLogo className="h-9 w-auto object-contain" />
         </button>
-        <h1 className="text-lg font-medium hidden sm:block" style={{ color: "#173B6C", fontFamily: "'Cormorant Garamond', serif" }}>{pageTitle}</h1>
-        <div className="flex items-center gap-4">
+          <h1 className="min-w-0 flex-1 truncate px-1 text-center text-sm font-medium sm:flex-none sm:px-0 sm:text-lg" style={{ color: "#173B6C", fontFamily: "'Cormorant Garamond', serif" }}>{pageTitle}</h1>
+          <div className="flex shrink-0 items-center gap-1 sm:gap-4">
           <div ref={notificationsRef} className="relative">
             <button
               type="button"
@@ -166,13 +166,13 @@ export default function AdminView() {
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden lg:flex-row">
         {/* ── SIDEBAR ── */}
         <aside className="w-full shrink-0 overflow-x-auto overscroll-x-contain lg:w-60 lg:overflow-x-hidden lg:overflow-y-auto" style={{ backgroundColor: "#173B6C" }}>
-          <nav aria-label="Secciones de administración" className="flex w-max py-2 lg:block lg:w-auto lg:py-6">
+          <nav aria-label="Secciones de administración" className="flex w-max snap-x snap-mandatory py-1.5 lg:block lg:w-auto lg:snap-none lg:py-6">
             {NAV_ITEMS.map(({ key, label }) => (
               <button
                 key={key}
                 onClick={() => setSection(key)}
                 aria-current={section === key ? "page" : undefined}
-                className="flex w-auto shrink-0 items-center gap-2 whitespace-nowrap px-4 py-3 text-xs text-left transition-all duration-150 lg:w-full lg:gap-3 lg:px-5 lg:py-3.5 lg:text-sm"
+                className="flex min-h-11 w-auto shrink-0 snap-start items-center gap-2 whitespace-nowrap px-3 py-3 text-xs text-left transition-all duration-150 sm:px-4 lg:w-full lg:gap-3 lg:px-5 lg:py-3.5 lg:text-sm"
                 style={{
                   color: section === key ? "#B58A43" : "rgba(250,248,245,0.65)",
                   backgroundColor: section === key ? "rgba(255,255,255,0.08)" : "transparent",
@@ -188,7 +188,7 @@ export default function AdminView() {
         </aside>
 
         {/* ── MAIN ── */}
-        <main className="min-w-0 flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8">
+        <main className="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain p-3 sm:p-6 lg:p-8">
           {loading ? (
             <LoadingScreen label="Cargando panel..." />
           ) : error && !overview ? (

@@ -17,18 +17,18 @@ type ProfesorDashboardProps = {
 export default function ProfesorDashboard({ courses, stats, onOpenCourse }: ProfesorDashboardProps) {
   return (
     <>
-      <h2 className="text-3xl font-light mb-8" style={{ color: "#173B6C", fontFamily: "'Cormorant Garamond', serif" }}>Mi Dashboard</h2>
+      <h2 className="mb-5 text-2xl font-light sm:mb-8 sm:text-3xl" style={{ color: "#173B6C", fontFamily: "'Cormorant Garamond', serif" }}>Mi Dashboard</h2>
 
       {/* Stats cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-5 mb-10">
+      <div className="mb-7 grid grid-cols-2 gap-2 sm:mb-10 sm:gap-5 lg:grid-cols-4">
         {[
           { label: "Alumnos Activos", value: String(stats.activeStudents), sub: "Total de estudiantes inscritos" },
           { label: "Progreso Promedio", value: `${stats.averageProgress}%`, sub: "Completion rate de alumnos", bar: true },
           { label: "Nuevas Inscripciones", value: String(stats.newEnrollments), sub: "Últimos 7 días" },
           { label: "Mensajes sin Leer", value: String(stats.unreadMessages), sub: "De tus alumnos" },
         ].map(({ label, value, sub, bar }) => (
-          <div key={label} className="p-6 rounded-lg shadow-sm" style={{ backgroundColor: "#FFFFFF", border: "1px solid rgba(23,59,108,0.08)" }}>
-            <p className="text-4xl font-light mb-1" style={{ color: "#B58A43", fontFamily: "'Cormorant Garamond', serif" }}>{value}</p>
+          <div key={label} className="min-w-0 rounded-lg p-3 shadow-sm sm:p-6" style={{ backgroundColor: "#FFFFFF", border: "1px solid rgba(23,59,108,0.08)" }}>
+            <p className="mb-1 break-words text-3xl font-light sm:text-4xl" style={{ color: "#B58A43", fontFamily: "'Cormorant Garamond', serif" }}>{value}</p>
             <p className="text-xs font-bold mb-1" style={{ color: "#173B6C" }}>{label}</p>
             <p className="text-xs" style={{ color: "rgba(23,59,108,0.5)" }}>{sub}</p>
             {bar && (
@@ -41,8 +41,8 @@ export default function ProfesorDashboard({ courses, stats, onOpenCourse }: Prof
       </div>
 
       {/* Course grid */}
-      <h3 className="text-xl font-medium mb-5" style={{ color: "#173B6C", fontFamily: "'Cormorant Garamond', serif" }}>Mis Cursos</h3>
-      <div className="grid sm:grid-cols-3 gap-5">
+      <h3 className="mb-4 text-lg font-medium sm:mb-5 sm:text-xl" style={{ color: "#173B6C", fontFamily: "'Cormorant Garamond', serif" }}>Mis Cursos</h3>
+      <div className="grid gap-3 sm:grid-cols-2 sm:gap-5 xl:grid-cols-3">
         {courses.map((c) => (
           <div key={c.id} className="rounded-lg overflow-hidden shadow-sm" style={{ backgroundColor: "#FFFFFF", border: "1px solid rgba(23,59,108,0.08)" }}>
             {c.img ? <img src={optimizedImage(c.img, 640)} alt={c.title} loading="lazy" className="w-full object-cover" style={{ height: 120 }} /> : <div className="flex h-[120px] items-center justify-center bg-[#e7e0d5] px-4 text-center text-xs text-[#173B6C]">Curso sin imagen</div>}

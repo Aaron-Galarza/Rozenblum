@@ -45,6 +45,7 @@ export default function ProfesorView() {
   const { session, ready } = useSession("profesor");
   const [tab, setTab] = useState<ProfesorTab>("dashboard");
   const [dashboard, setDashboard] = useState<TeacherDashboardDTO | null>(null);
+  const [readNotificationIds, setReadNotificationIds] = useState<string[]>([]);
   const [selectedCourseId, setSelectedCourseId] = useState<number | null>(null);
   const [structure, setStructure] = useState<Structure | null>(null);
   const [students, setStudents] = useState<TeacherStudentDTO[]>([]);
@@ -58,6 +59,16 @@ export default function ProfesorView() {
   /** Latest known revision per course, used for each authoring mutation. */
   const revisionByCourseRef = useRef(new Map<number, number>());
   const activeCourseIdRef = useRef<number | null>(null);
+  const notificationStorageKey = `rozenblum.teacher.read-notifications.${session?.user.email ?? "guest"}`;
+
+  useEffect(() => {
+    try {
+      const parsed: unknown = JSON.parse(window.localStorage.getItem(notificationStorageKey) ?? "[]");
+      setReadNotificationIds(Array.isArray(parsed) ? parsed.filter((id): id is string => typeof id === "string") : []);
+    } catch {
+      setReadNotificationIds([]);
+    }
+  }, [notificationStorageKey]);
 
   const loadDashboard = async () => {
     setLoading(true);
@@ -127,6 +138,20 @@ export default function ProfesorView() {
     img: course.img,
   }));
 
+  const notifications = dashboard?.notifications ?? [];
+  const unreadNotifications = notifications.filter((notification) => !readNotificationIds.includes(notification.id));
+  const markNotificationsRead = (ids: string[]) => {
+    setReadNotificationIds((current) => {
+      const next = [...new Set([...current, ...ids])].slice(-500);
+      try { window.localStorage.setItem(notificationStorageKey, JSON.stringify(next)); } catch { /* Keep in-memory state if storage is unavailable. */ }
+      return next;
+    });
+  };
+  const openTeacherNotification = (notificationId: string, courseId: number) => {
+    markNotificationsRead([notificationId]);
+    void openCourse(courseId);
+  };
+
   const setModules = (modules: ModuleDTO[]) =>
     setStructure((prev) => (prev && prev.course.id === selectedCourseId ? { ...prev, modules } : prev));
 
@@ -166,7 +191,24 @@ export default function ProfesorView() {
             <span style={{ color: "#173B6C" }}>{structure?.course.title ?? "Dashboard"}</span>
           </>
         }
-        notificationCount={dashboard?.notifications.length ?? 0}
+        notificationCount={unreadNotifications.length}
+        notificationsLabel="Notificaciones del profesor"
+        notificationPanel={
+          <>
+            <div className="flex items-center justify-between border-b border-[#173B6C]/10 px-4 py-3">
+              <div><h2 className="text-sm font-semibold text-[#173B6C]">Notificaciones</h2><p className="text-xs text-[#64748b]">Inscripciones y mensajes de tus cursos</p></div>
+              <button type="button" onClick={() => markNotificationsRead(unreadNotifications.map((notification) => notification.id))} disabled={!unreadNotifications.length} className="min-h-10 rounded px-2 text-xs font-semibold text-[#72132C] hover:bg-[#FAF8F5] disabled:opacity-40">Limpiar</button>
+            </div>
+            <div className="max-h-[min(55dvh,22rem)] overflow-y-auto overscroll-contain">
+              {unreadNotifications.length === 0 ? <p className="px-4 py-7 text-center text-sm text-[#64748b]">No hay notificaciones nuevas.</p> : unreadNotifications.map((notification) => (
+                <button key={notification.id} type="button" onClick={() => openTeacherNotification(notification.id, notification.courseId)} className="flex min-h-16 w-full items-start gap-3 border-b border-[#173B6C]/5 px-4 py-3 text-left hover:bg-[#FAF8F5]">
+                  <span aria-hidden="true" className="mt-0.5 shrink-0 text-[#B58A43]">{notification.icon === "message" ? <IconMail className="h-4 w-4" /> : <IconBell className="h-4 w-4" />}</span>
+                  <span className="min-w-0 flex-1"><span className="block break-words text-sm font-medium text-[#173B6C]">{notification.text}</span><span className="mt-1 block text-xs text-[#64748b]">{notification.time} · Abrir curso</span></span>
+                </button>
+              ))}
+            </div>
+          </>
+        }
         userInitials={session?.user.initials ?? ""}
         userName={`Profesor: ${session?.user.name ?? ""}`}
       />
@@ -203,12 +245,6 @@ export default function ProfesorView() {
 
         {/* ── MAIN ── */}
         <main className="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain p-3 sm:p-6 lg:p-8">
-          <details className="mb-4 rounded border border-[#e0e0e0] bg-white p-3 xl:hidden">
-            <summary className="cursor-pointer text-sm font-medium text-[#173B6C]">Notificaciones ({dashboard?.notifications.length ?? 0})</summary>
-            {(dashboard?.notifications ?? []).length === 0
-              ? <p className="mt-3 text-xs text-[#64748b]">Sin novedades por ahora.</p>
-              : (dashboard?.notifications ?? []).map((notification) => <p key={notification.id} className="mt-3 text-xs text-[#173B6C]">{notification.text}</p>)}
-          </details>
           {loading ? (
             <LoadingScreen label="Cargando panel..." />
           ) : error ? (
@@ -335,16 +371,17 @@ export default function ProfesorView() {
             {(dashboard?.notifications ?? []).length === 0 && (
               <p className="px-5 py-4 text-xs" style={{ color: "rgba(23,59,108,0.5)" }}>Sin novedades por ahora.</p>
             )}
-            {(dashboard?.notifications ?? []).map((n) => (
-              <div key={n.id} className="flex items-start gap-3 px-5 py-4 hover:opacity-80 transition-opacity cursor-pointer" style={{ backgroundColor: "transparent" }}>
+            {notifications.map((n) => (
+              <button type="button" key={n.id} onClick={() => openTeacherNotification(n.id, n.courseId)} className="flex w-full items-start gap-3 px-5 py-4 text-left transition-colors hover:bg-[#FAF8F5]" style={{ backgroundColor: "transparent" }}>
                 <span className="mt-0.5 shrink-0 text-[#B58A43]" aria-hidden="true">{n.icon === "message" ? <IconMail className="h-4 w-4" /> : <IconBell className="h-4 w-4" />}</span>
-                <div className="flex-1 min-w-0">
+                <span className="min-w-0 flex-1">
                   <p className="text-xs leading-relaxed" style={{ color: "#173B6C" }}>{n.text}</p>
                   <p className="text-[10px] mt-1" style={{ color: "rgba(23,59,108,0.45)" }}>{n.time}</p>
-                </div>
-              </div>
+                </span>
+              </button>
             ))}
           </div>
+          <button type="button" disabled={!unreadNotifications.length} onClick={() => markNotificationsRead(unreadNotifications.map((notification) => notification.id))} className="min-h-11 w-full border-t px-5 text-left text-xs font-semibold text-[#72132C] hover:bg-[#FAF8F5] disabled:opacity-40" style={{ borderColor: "rgba(23,59,108,0.08)" }}>Limpiar notificaciones</button>
         </aside>
       </div>
 

@@ -555,6 +555,7 @@ export type TeacherCourseDTO = {
 
 export type TeacherNotificationDTO = {
   id: string;
+  courseId: number;
   icon: "enrollment" | "message";
   text: string;
   time: string;
