@@ -343,16 +343,20 @@ export default function LandingPage() {
       {/* ── NOSOTROS ── */}
       <section id="nosotros" className="py-14 sm:py-24" style={{ backgroundColor: "#FAF8F5" }}>
         <div className="mx-auto grid min-w-0 max-w-7xl items-center gap-10 px-4 sm:px-6 lg:grid-cols-2 lg:gap-16">
-          <div className="space-y-8">
+          <div className="space-y-6 sm:space-y-8">
             <div className="flex items-center gap-3">
               <div className="h-px w-10" style={{ backgroundColor: "#B58A43" }} />
               <span className="text-xs font-medium tracking-[0.2em] uppercase" style={{ color: "#B58A43" }}>Nuestra Historia</span>
             </div>
-            <h2 className="text-balance text-3xl font-light leading-tight sm:text-4xl lg:text-5xl" style={{ color: "#173B6C", fontFamily: "'Cormorant Garamond', serif" }}>Más de Dos Décadas de Compromiso Jurídico</h2>
-            <div className="space-y-5 text-sm leading-relaxed" style={{ color: "rgba(23,59,108,0.72)" }}>
-              {(homeContent?.brand.aboutParagraphs ?? []).map((paragraph) => <p key={paragraph}>{paragraph}</p>)}
+            <h2 className="text-balance text-3xl font-light leading-tight sm:text-4xl lg:text-5xl" style={{ color: "#173B6C", fontFamily: "'Cormorant Garamond', serif" }}>Más de dos décadas de compromiso con el Derecho y las personas</h2>
+            <div className="space-y-4 text-sm leading-relaxed sm:text-base" style={{ color: "rgba(23,59,108,0.72)" }}>
+              <p>El Estudio Jurídico Rozenblum y Asociados nació en 2004 por iniciativa de la Dra. Karin Rozenblum, con una convicción que aún nos define: ejercer el Derecho también es comprender los problemas de las personas y buscar respuestas concretas.</p>
+              <p>Los primeros casos fueron amparos. Uno de ellos, iniciado ante la negativa de una obra social a cubrir la atención que necesitaba su madre, marcó profundamente su vida y su profesión. Desde entonces, la defensa del derecho a la salud ocupa un lugar central en su trabajo.</p>
+              <p>En 2008 amplió su práctica al Derecho del Trabajo y los reclamos ante las ART. A la par, desarrolló una trayectoria docente en la Universidad Nacional del Nordeste y continuó formándose en áreas como docencia superior, mediación y Psicología Organizacional y del Trabajo.</p>
+              <p>En 2024 obtuvo el Doctorado en la Universidad de Buenos Aires y, en 2025, la Especialización en Derecho Administrativo. Su recorrido incluye también investigación, publicaciones y formación universitaria.</p>
+              <p>Desde 2024, el Estudio atraviesa una etapa de crecimiento y trabajo interdisciplinario. Hoy reúne a profesionales y colaboradores con distintas especialidades, manteniendo el rigor jurídico, la cercanía y el compromiso con cada persona.</p>
             </div>
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid grid-cols-2 gap-x-3 gap-y-4 sm:gap-4">
               {[["Rigor","Precisión en cada caso"],["Ética","Transparencia ante todo"],["Proximidad","Trato personalizado"],["Resultados","Soluciones concretas"]].map(([v,d]) => (
                 <div key={v} className="flex gap-3">
                   <div className="w-1 flex-shrink-0 mt-0.5" style={{ backgroundColor: "#B58A43" }} />
@@ -367,14 +371,14 @@ export default function LandingPage() {
           {/* Value pillars */}
           <div className="flex flex-col gap-5">
             {[
-              { label: "Compromiso", desc: "Defendemos tus intereses con dedicación y profesionalismo en cada caso.", icon: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" className="w-6 h-6"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" /></svg> },
-              { label: "Confianza", desc: "Construimos una relación sólida basada en la transparencia y comunicación.", icon: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" className="w-6 h-6"><path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2" /><circle cx="9" cy="7" r="4" /><path d="M23 21v-2a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75" /></svg> },
-              { label: "Experiencia", desc: "Años de trayectoria nos respaldan en la resolución de conflictos legales.", icon: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" className="w-6 h-6"><circle cx="12" cy="12" r="10" /><path d="M12 6v6l4 2" /></svg> },
+              { label: "Compromiso humano", desc: "Cada caso comienza por escuchar a las personas y comprender lo que necesitan.", icon: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" className="w-6 h-6"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" /></svg> },
+              { label: "Formación permanente", desc: "Experiencia profesional, docencia e investigación al servicio de una práctica rigurosa.", icon: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" className="w-6 h-6"><path d="M4 19.5A2.5 2.5 0 016.5 17H20" /><path d="M6.5 2H20v20H6.5A2.5 2.5 0 014 19.5v-15A2.5 2.5 0 016.5 2z" /></svg> },
+              { label: "Trabajo en equipo", desc: "Un equipo interdisciplinario que crece para brindar respuestas integrales.", icon: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" className="w-6 h-6"><path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2" /><circle cx="9" cy="7" r="4" /><path d="M23 21v-2a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75" /></svg> },
             ].map(({ label, desc, icon }, i) => (
               <div key={label} className="group flex items-start gap-4 p-5 transition-all duration-300 hover:shadow-lg sm:gap-6 sm:p-7" style={{ backgroundColor: "#173B6C" }}>
                 <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full transition-transform duration-300 group-hover:scale-110 sm:h-14 sm:w-14" style={{ backgroundColor: "#B58A43", color: "#173B6C" }}>{icon}</div>
-                <div className="space-y-1.5 flex-1">
-                  <h3 className="text-2xl font-semibold" style={{ color: "#B58A43", fontFamily: "'Cormorant Garamond', serif" }}>{label}</h3>
+                <div className="flex-1 space-y-1.5">
+                  <h3 className="text-xl font-semibold sm:text-2xl" style={{ color: "#B58A43", fontFamily: "'Cormorant Garamond', serif" }}>{label}</h3>
                   <p className="text-sm leading-relaxed" style={{ color: "rgba(250,248,245,0.72)" }}>{desc}</p>
                 </div>
                 <span className="ml-auto hidden shrink-0 select-none text-5xl font-light leading-none sm:block" style={{ color: "rgba(181,138,67,0.12)", fontFamily: "'Cormorant Garamond', serif" }}>0{i + 1}</span>
