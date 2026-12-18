@@ -35,7 +35,7 @@ export function createApp() {
       },
       credentials: false,
       // Custom response headers the web app reads (course revision / ETag).
-      exposedHeaders: ["ETag", "X-Course-Revision", "X-Request-Id"],
+      exposedHeaders: ["ETag", "X-Course-Revision", "X-Request-Id", "X-Total-Count", "X-Page-Limit", "X-Page-Offset"],
     }),
   );
   app.use(express.json({ limit: "1mb" }));

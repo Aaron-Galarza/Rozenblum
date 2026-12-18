@@ -2,6 +2,7 @@ import mongoose, { Schema } from "mongoose";
 import type { HomeContentDTO } from "@rozenblum/shared";
 import type {
   StoredAdminEvent,
+  StoredAccessPeriod,
   StoredContact,
   StoredConversation,
   StoredCourse,
@@ -108,6 +109,8 @@ const courseSchema = new Schema<StoredCourse>(
     nextLessonNumber: { type: Number, required: true, default: 0 },
     requestId: { type: String, default: undefined },
     accessDays: { type: Number, default: undefined, min: 0 },
+    accessDurationMonths: { type: Number, default: undefined, min: 1, max: 120, validate: Number.isSafeInteger },
+    lifecycle: { type: String, enum: ["on-demand"], default: undefined },
     expiresOn: { type: String, default: undefined },
     checkoutSequence: { type: Number, required: true, default: 0 },
   },
@@ -152,12 +155,33 @@ const enrollmentSchema = new Schema<StoredEnrollment>(
     status: { type: String, required: true, enum: ["Activo", "Pendiente", "Completado", "Revocado"] },
     startedAt: { type: String, required: true },
     completedLessonIds: { type: [String], default: [] },
+    accessModel: { type: String, enum: ["period-v1"], default: undefined },
+    pendingPeriodOrderId: { type: String, default: undefined },
     expiresAt: { type: String, default: undefined },
+    activationSequence: { type: Number, default: 0 },
   },
   { versionKey: false, collection: "enrollments" },
 );
 
 enrollmentSchema.index({ studentEmail: 1, courseId: 1 }, { unique: true });
+
+// Kept separate from enrollments so an order has one immutable entitlement and
+// old enrollments do not acquire periods or access during this transition.
+const accessPeriodSchema = new Schema<StoredAccessPeriod>(
+  {
+    id: { type: String, required: true },
+    enrollmentId: { type: String, required: true },
+    orderId: { type: String, required: true },
+    activatedAt: { type: String, required: true },
+    durationMonths: { type: Number, required: true, min: 1, validate: Number.isSafeInteger },
+    expiresAt: { type: String, required: true },
+    status: { type: String, required: true, enum: ["active", "disputed", "refunded"] },
+  },
+  { versionKey: false, collection: "access_periods" },
+);
+accessPeriodSchema.index({ id: 1 }, { unique: true });
+accessPeriodSchema.index({ orderId: 1 }, { unique: true });
+accessPeriodSchema.index({ enrollmentId: 1, expiresAt: -1 });
 
 const orderSchema = new Schema<StoredOrder>(
   {
@@ -185,7 +209,8 @@ const orderSchema = new Schema<StoredOrder>(
     paymentUrl: { type: String, default: undefined },
     paymentExpiresAt: { type: String, default: undefined },
     paymentId: { type: String, default: undefined },
-    fulfillmentIssue: { type: String, enum: ["course_closed", "payment_expired", "identity_mismatch", "account_unavailable"], default: undefined },
+    accessDurationMonths: { type: Number, default: undefined, min: 1, max: 120, validate: Number.isSafeInteger },
+    fulfillmentIssue: { type: String, enum: ["course_closed", "payment_expired", "identity_mismatch", "account_unavailable", "active_access", "legacy_access_review"], default: undefined },
   },
   { versionKey: false, collection: "orders" },
 );
@@ -289,6 +314,10 @@ export const CourseArchiveModel =
 export const EnrollmentModel =
   (mongoose.models.Enrollment as mongoose.Model<StoredEnrollment>) ??
   mongoose.model<StoredEnrollment>("Enrollment", enrollmentSchema);
+
+export const AccessPeriodModel =
+  (mongoose.models.AccessPeriod as mongoose.Model<StoredAccessPeriod>) ??
+  mongoose.model<StoredAccessPeriod>("AccessPeriod", accessPeriodSchema);
 
 export const OrderModel =
   (mongoose.models.Order as mongoose.Model<StoredOrder>) ??

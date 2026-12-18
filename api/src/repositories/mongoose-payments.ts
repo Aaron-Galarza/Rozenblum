@@ -27,6 +27,10 @@ const ADMIN_VISIBLE_FILTER = {
 
 export function createMongoosePaymentsRepositories() {
   const orders: OrderRepository = {
+    async findByIds(ids) {
+      if (!ids.length) return [];
+      return (await OrderModel.find({ $or: [{ id: { $in: ids } }, { externalReference: { $in: ids } }] }).lean().exec()).map((doc) => clean<StoredOrder>(doc));
+    },
     async expireDue(now) {
       const result = await OrderModel.updateMany({
         paymentProvider: "mercadopago",
@@ -54,6 +58,15 @@ export function createMongoosePaymentsRepositories() {
       const docs = await OrderModel.find(ADMIN_VISIBLE_FILTER).sort({ createdAt: -1 })
         .skip(page?.offset ?? 0).limit(page?.limit ?? LIST_HARD_LIMIT).lean().exec();
       return docs.map((doc) => clean<StoredOrder>(doc));
+    },
+    async listReconciliation(page, issue, status) {
+      const docs = await OrderModel.find({ fulfillmentIssue: issue ?? { $in: ["active_access", "legacy_access_review"] },
+        ...(status ? { estado: status } : {}) }).sort({ createdAt: -1, id: -1 }).skip(page.offset).limit(page.limit).lean().exec();
+      return docs.map((doc) => clean<StoredOrder>(doc));
+    },
+    async countReconciliation(issue, status) {
+      return OrderModel.countDocuments({ fulfillmentIssue: issue ?? { $in: ["active_access", "legacy_access_review"] },
+        ...(status ? { estado: status } : {}) }).exec();
     },
     async countVisibleForAdmin() {
       return OrderModel.countDocuments(ADMIN_VISIBLE_FILTER).exec();

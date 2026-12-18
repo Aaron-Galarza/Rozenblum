@@ -10,9 +10,12 @@ import { submitContact } from "../services/contact.js";
 import { asyncRoute, parseBody } from "./helpers.js";
 import { getHomeContent } from "../services/home.js";
 import { paymentNotificationSchema, processPaymentWebhook, reconcileReturnedPayment } from "../services/payments.js";
+import { publicAccessCapabilities } from "../lib/access-capabilities.js";
 
 export const publicRouter = Router();
 const checkoutReturnSchema = z.object({ email: z.string().trim().email().optional(), paymentId: z.string().optional() }).strict();
+
+publicRouter.get("/capabilities", noStore, (_req, res) => sendData(res, publicAccessCapabilities()));
 
 publicRouter.post("/payments/mercadopago/webhook", asyncRoute(async (req, res) => {
   const queryPaymentId = req.query["data.id"];

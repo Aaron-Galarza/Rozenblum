@@ -25,6 +25,8 @@ export function courseFromDTO(course: CourseDTO): Course {
     professor: course.professor,
     temario: course.temario,
     enrollmentClosesAt: course.enrollmentClosesAt,
+    lifecycle: course.lifecycle,
+    accessDurationMonths: course.accessDurationMonths,
   };
 }
 

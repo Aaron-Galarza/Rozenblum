@@ -9,7 +9,7 @@ import {
   teamMemberInputSchema,
 } from "@rozenblum/shared";
 import { requireAuth, requireRole } from "../middleware/auth.js";
-import { badRequest, sendData, sendPaginated } from "../lib/http.js";
+import { badRequest, notFound, noStore, sendData, sendPaginated } from "../lib/http.js";
 import { parsePagination } from "../lib/pagination.js";
 import {
   createAdminUser,
@@ -39,6 +39,9 @@ import {
   listPracticeAreas, listTeamMembers, updatePracticeArea, updateTeamMember,
 } from "../services/home-admin.js";
 import { assertManagedImageUrl } from "../services/media.js";
+import { getAdminReconciliation, listAdminReconciliations } from "../services/admin-reconciliation.js";
+import { accessCapabilities } from "../lib/access-capabilities.js";
+import type { OrderStatus } from "@rozenblum/shared";
 import {
   asyncRoute,
   numericParam,
@@ -60,6 +63,25 @@ function requestReason(req: ApiRequest): string | undefined {
 
 adminRouter.use(requireAuth, requireRole("admin"));
 
+adminRouter.get("/reconciliations", noStore, asyncRoute(async (req, res) => {
+  const issueParam = req.query.issue;
+  const issue = issueParam === "active_access" || issueParam === "legacy_access_review" ? issueParam : undefined;
+  if (issueParam !== undefined && issue === undefined) throw badRequest("El filtro de incidencia no es válido.");
+  const statusParam = req.query.status;
+  const statuses: OrderStatus[] = ["Pagado", "Pendiente", "Rechazado", "Vencido", "En disputa", "Reembolsado"];
+  const status = typeof statusParam === "string" && statuses.includes(statusParam as OrderStatus) ? statusParam as OrderStatus : undefined;
+  if (statusParam !== undefined && status === undefined) throw badRequest("El filtro de estado financiero no es válido.");
+  const page = parsePagination(req, { limit: 50 });
+  const result = await listAdminReconciliations(page, issue, status);
+  sendPaginated(res, result.items, result.total, { ...page, limit: Math.min(page.limit, 100) });
+}));
+
+adminRouter.get("/reconciliations/:reference", noStore, asyncRoute(async (req, res) => {
+  const detail = await getAdminReconciliation(req.params.reference);
+  if (!detail) throw notFound("Incidencia de conciliación no encontrada.");
+  sendData(res, detail);
+}));
+
 adminRouter.get(
   "/overview",
   asyncRoute(async (req, res) => {
@@ -69,7 +91,7 @@ adminRouter.get(
     res.setHeader("X-Total-Courses", String(totals.cursos));
     res.setHeader("X-Total-Orders", String(totals.orders));
     res.setHeader("X-Total-Enrollments", String(totals.inscripciones));
-    sendData(res, overview);
+    sendData(res, { ...overview, capabilities: accessCapabilities() });
   }),
 );
 

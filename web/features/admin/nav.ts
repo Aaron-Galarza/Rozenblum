@@ -8,6 +8,7 @@ export const NAV_ITEMS: { key: AdminSection; label: string }[] = [
   { key: "alumnos", label: "Alumnos" },
   { key: "cursos", label: "Cursos" },
   { key: "pagos", label: "Pagos / Órdenes" },
+  { key: "conciliaciones", label: "Conciliaciones" },
   { key: "consultas", label: "Consultas" },
   { key: "reportes", label: "Reportes" },
 ];
