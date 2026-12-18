@@ -1,3 +1,5 @@
+import { getProductionOnDemandIndexReadiness } from "./on-demand-index-readiness.js";
+
 /**
  * Runtime feature policy. Rights already persisted as period-v1 are always
  * interpreted; the two switches below control only future commercial actions.
@@ -13,9 +15,16 @@ function enabled(name: string): boolean {
   return legacyNonProductionEnable();
 }
 
+function salesEnabled(): boolean {
+  if (!enabled("ROZENBLUM_ON_DEMAND_SALES")) return false;
+  if (process.env.NODE_ENV !== "production") return true;
+  const readiness = getProductionOnDemandIndexReadiness();
+  return readiness.checked && readiness.missing.length === 0;
+}
+
 export function accessCapabilities() {
   const courseCreation = enabled("ROZENBLUM_ON_DEMAND_COURSE_CREATION");
-  const sales = enabled("ROZENBLUM_ON_DEMAND_SALES");
+  const sales = salesEnabled();
   return {
     periodRightsRecognition: true as const,
     onDemandCourseManagement: true as const,
@@ -31,7 +40,7 @@ export function publicAccessCapabilities() {
 }
 
 export function onDemandSalesEnabled(): boolean {
-  return accessCapabilities().onDemandSales;
+  return salesEnabled();
 }
 
 export function onDemandCourseCreationEnabled(): boolean {

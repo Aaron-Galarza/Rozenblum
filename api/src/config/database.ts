@@ -1,29 +1,54 @@
 import mongoose from "mongoose";
 import { logger } from "../lib/logger.js";
 import { env } from "./env.js";
-import { CourseArchiveModel } from "../models/index.js";
+import { inspectOnDemandIndexes, setProductionOnDemandIndexReadiness } from "../lib/on-demand-index-readiness.js";
+
+export type DatabaseRuntimeConfig = Pick<typeof env, "MONGODB_URI" | "MONGODB_DB" | "isProduction" | "isTest">;
+
+export function databaseConnectionOptions(config: Pick<DatabaseRuntimeConfig, "isProduction">) {
+  return {
+    serverSelectionTimeoutMS: 10_000,
+    connectTimeoutMS: 10_000,
+    socketTimeoutMS: 45_000,
+    maxPoolSize: 10,
+    retryWrites: true,
+    ...(config.isProduction ? { autoIndex: false, autoCreate: false } : {}),
+  };
+}
 
 /** Atlas is the only runtime data store; tests inject isolated repositories. */
-export async function connectDatabase(): Promise<void> {
-  if (env.isTest) return;
+export async function connectDatabase(config: DatabaseRuntimeConfig = env): Promise<void> {
+  if (config.isTest) return;
+  if (config.isProduction) setProductionOnDemandIndexReadiness(["index inspection has not completed"]);
 
-  if (!env.MONGODB_URI) {
+  if (!config.MONGODB_URI) {
     throw new Error("MONGODB_URI no está definida.");
   }
 
   mongoose.set("strictQuery", true);
 
   try {
-    await mongoose.connect(env.MONGODB_URI, {
-      dbName: env.MONGODB_DB,
-      serverSelectionTimeoutMS: 10_000,
-      connectTimeoutMS: 10_000,
-      socketTimeoutMS: 45_000,
-      maxPoolSize: 10,
-      retryWrites: true,
+    await mongoose.connect(config.MONGODB_URI, {
+      dbName: config.MONGODB_DB,
+      ...databaseConnectionOptions(config),
     });
-    await CourseArchiveModel.init();
-    logger.info("atlas_connected", { database: env.MONGODB_DB });
+    if (config.isProduction) {
+      try {
+        const missing = await inspectOnDemandIndexes(mongoose.connection.db!);
+        setProductionOnDemandIndexReadiness(missing);
+        if (missing.length > 0) {
+          logger.warn("on_demand_sales_blocked_missing_indexes", { missing });
+        } else {
+          logger.info("on_demand_indexes_verified", { count: 9 });
+        }
+      } catch {
+        setProductionOnDemandIndexReadiness(["index inspection failed; verify database listCollections/listIndexes permissions"]);
+        logger.warn("on_demand_sales_blocked_index_inspection_failed", {
+          reason: "Could not verify required indexes; sales remain disabled.",
+        });
+      }
+    }
+    logger.info("atlas_connected", { database: config.MONGODB_DB });
   } catch {
     throw new Error(
       "No se pudo conectar a MongoDB Atlas. " +
