@@ -232,6 +232,16 @@ test("isolated MongoDB creates one transactional period per approved order", asy
     assert.equal((await AccessPeriodModel.findOne({ orderId: newOrder!.id }).lean())?.status, "refunded");
     assert.equal((await AccessPeriodModel.findOne({ orderId: renewalA.order.id }).lean())?.status, "active");
     assert.equal((await repos.enrollments.findById(purchaseEnrollment.id))?.status, "Activo");
+    // Different duplicate refund notifications can race for one payment.
+    // Both must converge without revoking an independent renewal.
+    await Promise.all([
+      financial(newOrder!.id, "Reembolsado", "refund-old-race-a", "payment-checkout"),
+      financial(newOrder!.id, "Reembolsado", "refund-old-race-b", "payment-checkout"),
+    ]);
+    assert.equal((await repos.orders.findByReference(newOrder!.id))?.estado, "Reembolsado");
+    assert.equal((await AccessPeriodModel.findOne({ orderId: newOrder!.id }).lean())?.status, "refunded");
+    assert.equal((await AccessPeriodModel.findOne({ orderId: renewalA.order.id }).lean())?.status, "active");
+    assert.equal(await EnrollmentModel.countDocuments({ studentEmail: "new@example.test", courseId: course.legacyId }), 1);
     await financial(renewalA.order.id, "En disputa", "dispute-renewal", "payment-renewal");
     assert.equal((await AccessPeriodModel.findOne({ orderId: renewalA.order.id }).lean())?.status, "disputed");
     assert.equal((await repos.enrollments.findById(purchaseEnrollment.id))?.status, "Revocado");
