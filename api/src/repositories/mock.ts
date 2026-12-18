@@ -45,6 +45,10 @@ export function createMockRepositories(initial: Partial<Memory> = {}): Repositor
     enrollments,
     orders,
     accessPeriods: {
+      async listForEnrollments(ids) {
+        const wanted = new Set(ids);
+        return db.accessPeriods.filter((item) => wanted.has(item.enrollmentId)).sort((a, b) => b.expiresAt.localeCompare(a.expiresAt)).map(clone);
+      },
       async activeForEnrollment(enrollmentId, now) {
         const period = db.accessPeriods.filter((item) => item.enrollmentId === enrollmentId && item.status === "active" && item.activatedAt <= now && item.expiresAt > now)
           .sort((a, b) => b.expiresAt.localeCompare(a.expiresAt))[0];

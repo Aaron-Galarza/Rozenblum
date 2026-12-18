@@ -29,6 +29,10 @@ export function createMongooseRepositories(): Repositories {
     enrollments,
     orders,
     accessPeriods: {
+      async listForEnrollments(ids) {
+        if (!ids.length) return [];
+        return (await AccessPeriodModel.find({ enrollmentId: { $in: ids } }).sort({ expiresAt: -1 }).lean().exec()).map((doc) => clean<StoredAccessPeriod>(doc));
+      },
       async activeForEnrollment(enrollmentId, now) {
         const doc = await AccessPeriodModel.findOne({ enrollmentId, status: "active", activatedAt: { $lte: now }, expiresAt: { $gt: now } }).sort({ expiresAt: -1 }).lean().exec();
         return doc ? clean<StoredAccessPeriod>(doc) : null;

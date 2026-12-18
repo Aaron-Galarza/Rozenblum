@@ -14,6 +14,10 @@ import { clean } from "./mongoose-common.js";
 
 export function createMongooseAccountsRepositories() {
   const users: UserRepository = {
+    async findByEmails(emails) {
+      if (!emails.length) return [];
+      return (await UserModel.find({ email: { $in: emails.map((email) => email.toLowerCase()) } }).lean().exec()).map((doc) => clean<StoredUser>(doc));
+    },
     async findByEmail(email) {
       const doc = await UserModel.findOne({ email: email.toLowerCase() })
         .select("+studentDniHash +studentDniBinding").lean().exec();

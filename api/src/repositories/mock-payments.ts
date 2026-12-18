@@ -14,6 +14,10 @@ function isVisibleForAdmin(order: { estado: OrderStatus; paymentProvider?: strin
 
 export function createMockPaymentsRepositories(db: Memory) {
   const orders: OrderRepository = {
+    async findByIds(ids) {
+      const wanted = new Set(ids);
+      return db.orders.filter((item) => wanted.has(item.id) || wanted.has(item.externalReference)).map(clone);
+    },
     async expireDue(now) {
       let count = 0;
       for (const order of db.orders) {

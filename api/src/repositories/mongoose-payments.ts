@@ -27,6 +27,10 @@ const ADMIN_VISIBLE_FILTER = {
 
 export function createMongoosePaymentsRepositories() {
   const orders: OrderRepository = {
+    async findByIds(ids) {
+      if (!ids.length) return [];
+      return (await OrderModel.find({ $or: [{ id: { $in: ids } }, { externalReference: { $in: ids } }] }).lean().exec()).map((doc) => clean<StoredOrder>(doc));
+    },
     async expireDue(now) {
       const result = await OrderModel.updateMany({
         paymentProvider: "mercadopago",

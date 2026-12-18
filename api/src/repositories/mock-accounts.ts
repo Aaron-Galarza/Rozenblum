@@ -12,6 +12,10 @@ import { clone, type Memory } from "./mock-memory.js";
 
 export function createMockAccountsRepositories(db: Memory) {
   const users: UserRepository = {
+    async findByEmails(emails) {
+      const wanted = new Set(emails.map((email) => email.toLowerCase()));
+      return db.users.filter((user) => wanted.has(user.email.toLowerCase())).map(clone);
+    },
     async findByEmail(email) {
       return db.users.find((u) => u.email.toLowerCase() === email.toLowerCase()) ?? null;
     },

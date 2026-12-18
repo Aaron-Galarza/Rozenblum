@@ -44,6 +44,7 @@ export type CourseStatusCounts = { published: number; draft: number };
 
 export interface UserRepository {
   findByEmail(email: string): Promise<StoredUser | null>;
+  findByEmails(emails: string[]): Promise<StoredUser[]>;
   findById(id: string): Promise<StoredUser | null>;
   findProfessorImagesByIds(ids: string[]): Promise<{ id: string; img?: string }[]>;
   list(role?: Role, page?: Pagination): Promise<StoredUser[]>;
@@ -177,6 +178,8 @@ export interface EnrollmentRepository {
 }
 
 export interface OrderRepository {
+  /** Load IDs and colliding external references for access checks. */
+  findByIds(ids: string[]): Promise<StoredOrder[]>;
   /** Marks abandoned preferences when their course is archived. */
   closePendingByCourse(courseId: number): Promise<number>;
   /** Expires unpaid Mercado Pago orders whose preference deadline passed. */
@@ -255,7 +258,7 @@ export type Repositories = {
   courseArchives: CourseArchiveRepository;
   enrollments: EnrollmentRepository;
   orders: OrderRepository;
-  accessPeriods: { create(period: StoredAccessPeriod): Promise<StoredAccessPeriod>; findByOrder(orderId: string): Promise<StoredAccessPeriod | null>; latestForEnrollment(enrollmentId: string): Promise<StoredAccessPeriod | null>; activeForEnrollment(enrollmentId: string, now: string): Promise<StoredAccessPeriod | null>; setStatus(orderId: string, status: StoredAccessPeriod["status"]): Promise<void> };
+  accessPeriods: { create(period: StoredAccessPeriod): Promise<StoredAccessPeriod>; findByOrder(orderId: string): Promise<StoredAccessPeriod | null>; listForEnrollments(ids: string[]): Promise<StoredAccessPeriod[]>; latestForEnrollment(enrollmentId: string): Promise<StoredAccessPeriod | null>; activeForEnrollment(enrollmentId: string, now: string): Promise<StoredAccessPeriod | null>; setStatus(orderId: string, status: StoredAccessPeriod["status"]): Promise<void> };
   paymentEvents: PaymentEventRepository;
   conversations: ConversationRepository;
   contacts: ContactRepository;

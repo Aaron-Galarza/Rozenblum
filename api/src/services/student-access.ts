@@ -1,7 +1,12 @@
 import { forbidden } from "../lib/http.js";
 import { businessNow } from "../lib/business-clock.js";
 import { getRepositories } from "../repositories/index.js";
-import type { StoredCourse, StoredEnrollment, StoredUser } from "../types.js";
+import type { StoredAccessPeriod, StoredCourse, StoredEnrollment, StoredOrder, StoredUser } from "../types.js";
+
+export type StudentAccessLookup = {
+  activeForEnrollment(id: string, now: string): Promise<StoredAccessPeriod | null>;
+  findOrder(id: string): Promise<StoredOrder | null>;
+};
 
 /** Returns an enrollment with the effective expiry, or rejects experimental access. */
 export async function authorizeStudentAccess(
@@ -9,6 +14,7 @@ export async function authorizeStudentAccess(
   course: StoredCourse,
   enrollment: StoredEnrollment,
   evaluationTime = businessNow(),
+  lookup?: StudentAccessLookup,
 ): Promise<StoredEnrollment> {
   const enabled = process.env.NODE_ENV !== "production" && process.env.ROZENBLUM_ACCESS_PERIODS_EXPERIMENT === "1";
   if (!enabled || enrollment.accessModel === undefined) return enrollment;
@@ -19,9 +25,9 @@ export async function authorizeStudentAccess(
   }
   const repos = getRepositories();
   const now = new Date(evaluationTime).toISOString();
-  const period = await repos.accessPeriods.activeForEnrollment(enrollment.id, now);
+  const period = await (lookup ? lookup.activeForEnrollment(enrollment.id, now) : repos.accessPeriods.activeForEnrollment(enrollment.id, now));
   if (!period) throw forbidden("Tu acceso a este curso venció o no está disponible.");
-  const order = await repos.orders.findByReference(period.orderId);
+  const order = await (lookup ? lookup.findOrder(period.orderId) : repos.orders.findByReference(period.orderId));
   if (!order || order.id !== period.orderId || order.email.toLowerCase() !== enrollment.studentEmail.toLowerCase() ||
       order.courseId !== course.legacyId || order.estado !== "Pagado" || order.fulfillmentIssue ||
       order.accessDurationMonths !== period.durationMonths ||
