@@ -18,6 +18,8 @@ export type Course = {
   professor: string;
   temario: CourseModule[];
   enrollmentClosesAt?: string;
+  lifecycle?: "on-demand";
+  accessDurationMonths?: number;
 };
 
 export type DetailTab = "descripcion" | "temario" | "docente";

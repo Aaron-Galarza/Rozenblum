@@ -77,6 +77,7 @@ export default function CourseDetail({ course, professor, onBack, onBuy }: Cours
             {tab === "descripcion" && (
               <div className="space-y-4 text-sm leading-relaxed" style={{ color: "rgba(23,59,108,0.75)" }}>
                 <p>{course.description}</p>
+                {course.lifecycle === "on-demand" && course.accessDurationMonths !== undefined && <p className="rounded border border-[#B58A43]/30 bg-[#F5EBD8] p-3 text-[#173B6C]">Acceso individual por {course.accessDurationMonths} {course.accessDurationMonths === 1 ? "mes" : "meses"} desde la confirmación de la compra.</p>}
                 <p>Este curso ha sido diseñado por abogados en actividad con años de experiencia en los tribunales argentinos. El contenido es 100% práctico y orientado a la resolución de casos reales.</p>
                 <div className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-3 sm:gap-4">
                   {[

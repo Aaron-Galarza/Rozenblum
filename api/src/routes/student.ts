@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { messagePayloadSchema, progressSchema } from "@rozenblum/shared";
 import { requireAuth, requireRole } from "../middleware/auth.js";
-import { sendData, sendPaginated } from "../lib/http.js";
+import { noStore, sendData, sendPaginated } from "../lib/http.js";
 import { parseMessagePagination } from "../lib/pagination.js";
 import {
   getStudentEnrollment,
@@ -14,7 +14,7 @@ import { asyncRoute, numericParam, parseBody } from "./helpers.js";
 
 export const studentRouter = Router();
 
-studentRouter.use(requireAuth, requireRole("alumno"));
+studentRouter.use(requireAuth, requireRole("alumno"), noStore);
 
 studentRouter.get(
   "/courses/:courseId/materials/:resourceId/access",

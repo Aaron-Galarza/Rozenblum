@@ -1,9 +1,10 @@
 import { isCourseExpired } from "../lib/course-expiry.js";
+import { businessNow } from "../lib/business-clock.js";
 import { publishCourseRemoved } from "../lib/chat-events.js";
 import type { ArchivedCourseDTO } from "@rozenblum/shared";
 import type { Pagination } from "../lib/pagination.js";
 import { logger } from "../lib/logger.js";
-import { newId, nowIso } from "../lib/utils.js";
+import { newId } from "../lib/utils.js";
 import { getRepositories } from "../repositories/index.js";
 import type { StoredCourseArchive } from "../types.js";
 import { safeCourseState } from "./audit.js";
@@ -33,7 +34,7 @@ export async function archiveExpiredCourse(courseId: number): Promise<ArchiveRes
   const repos = getRepositories();
   const result = await repos.withTransaction(async () => {
     const course = await repos.courses.findById(courseId);
-    if (!course?.expiresOn || !isCourseExpired(course)) return "not_due";
+    if (!course?.expiresOn || course.lifecycle === "on-demand" || !isCourseExpired(course)) return "not_due";
     if (await repos.courseArchives.findByCourseId(courseId)) return "not_due";
     const enrollment = await repos.enrollments.archiveSummary(courseId);
     const chat = await repos.conversations.archiveSummary(courseId);
@@ -41,7 +42,7 @@ export async function archiveExpiredCourse(courseId: number): Promise<ArchiveRes
       courseId, slug: course.slug, title: course.title,
       professor: course.professor, professorEmail: course.professorEmail,
       priceCents: course.priceCents, createdAt: course.createdAt,
-      expiresOn: course.expiresOn, archivedAt: nowIso(),
+      expiresOn: course.expiresOn, archivedAt: new Date(businessNow()).toISOString(),
       lessonCount: course.modules.reduce((total, mod) => total + mod.lessons.length, 0),
       ...enrollment, ...chat,
       historyPreserved: true,
@@ -57,7 +58,7 @@ export async function archiveExpiredCourse(courseId: number): Promise<ArchiveRes
       action: "update", entity: "course", entityId: String(courseId),
       previousState: safeCourseState(course),
       nextState: { archived: true, archiveId: courseId },
-      reason: "Retiro automático por vencimiento.", createdAt: nowIso(),
+      reason: "Retiro automático por vencimiento.", createdAt: new Date(businessNow()).toISOString(),
     });
     return "archived";
   });

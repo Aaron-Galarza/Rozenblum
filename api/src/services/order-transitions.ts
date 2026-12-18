@@ -1,9 +1,11 @@
 import type { OrderStatus } from "@rozenblum/shared";
 import { courseExpiryInstant, isCourseEnrollmentOpen, isCourseExpired } from "../lib/course-expiry.js";
+import { addUtcCalendarMonths } from "../lib/access-duration.js";
+import { businessNow } from "../lib/business-clock.js";
 import { publishChatAccessChanged } from "../lib/chat-events.js";
 import { badRequest, notFound } from "../lib/http.js";
 import { logger } from "../lib/logger.js";
-import { initialsFromName, newId, nowIso } from "../lib/utils.js";
+import { initialsFromName, newId } from "../lib/utils.js";
 import { getRepositories } from "../repositories/index.js";
 import type { StoredOrder, StoredPaymentEvent } from "../types.js";
 
@@ -33,10 +35,13 @@ function allowedTransition(previous: OrderStatus, next: OrderStatus, source: Tra
 
 async function activateEnrollment(order: StoredOrder, approvedAt?: string): Promise<StoredOrder["fulfillmentIssue"]> {
   const repos = getRepositories();
+  if (order.accessDurationMonths !== undefined && (process.env.NODE_ENV === "production" || process.env.ROZENBLUM_ACCESS_PERIODS_EXPERIMENT !== "1")) {
+    return "legacy_access_review";
+  }
   const course = await repos.courses.findById(order.courseId);
   const approvedTime = approvedAt && Number.isFinite(Date.parse(approvedAt))
-    ? Date.parse(approvedAt) : Date.now();
-  if (!course || isCourseExpired(course) || !isCourseEnrollmentOpen(course, approvedTime)) {
+    ? Date.parse(approvedAt) : businessNow();
+  if (!course || await repos.courseArchives.findByCourseId(order.courseId) || isCourseExpired(course) || !isCourseEnrollmentOpen(course, approvedTime)) {
     return "course_closed";
   }
   if (order.paymentExpiresAt && approvedTime >= Date.parse(order.paymentExpiresAt)) {
@@ -64,25 +69,83 @@ async function activateEnrollment(order: StoredOrder, approvedAt?: string): Prom
   }
   // Payment starts the individual access window, capped by the course's
   // final calendar day. Legacy courses may not have a course expiry yet.
-  const accessDays = course?.accessDays ?? 0;
+  const accessDays = course.lifecycle === "on-demand" ? 0 : course.accessDays ?? 0;
   const individualExpiry = accessDays > 0
-    ? new Date(Date.now() + accessDays * 86_400_000).toISOString()
+    ? new Date(businessNow() + accessDays * 86_400_000).toISOString()
     : undefined;
-  const courseExpiry = course?.expiresOn ? courseExpiryInstant(course.expiresOn) : undefined;
+  const courseExpiry = course.lifecycle !== "on-demand" && course.expiresOn ? courseExpiryInstant(course.expiresOn) : undefined;
   const expiresAt = individualExpiry && courseExpiry
     ? individualExpiry < courseExpiry ? individualExpiry : courseExpiry
     : individualExpiry ?? courseExpiry;
-  const enrollment = await repos.enrollments.findByStudentAndCourse(order.email, order.courseId);
+  let enrollment = await repos.enrollments.findByStudentAndCourse(order.email, order.courseId);
+  if (order.accessDurationMonths !== undefined && (!enrollment ||
+      (enrollment.accessModel !== "period-v1" && !(enrollment.accessModel === undefined &&
+        enrollment.status === "Pendiente" && enrollment.pendingPeriodOrderId === order.id)))) {
+    return "legacy_access_review";
+  }
+  if (order.accessDurationMonths !== undefined && enrollment && !await repos.accessPeriods.findByOrder(order.id)) {
+    // Force a write before checking periods. Concurrent transactions for the
+    // same enrollment then conflict and MongoDB retries with a fresh snapshot.
+    await repos.enrollments.claimActivation(enrollment.id);
+    const latest = await repos.accessPeriods.latestForEnrollment(enrollment.id);
+    if (latest && latest.status === "active" && Date.parse(latest.expiresAt) > businessNow()) {
+      return "active_access";
+    }
+  }
   if (enrollment) {
     await repos.enrollments.updateStatus(enrollment.id, "Activo");
     await repos.enrollments.setExpiresAt(enrollment.id, expiresAt);
   } else {
-    await repos.enrollments.create({
+    enrollment = await repos.enrollments.create({
       studentEmail: order.email, studentName: order.alumno,
       courseId: order.courseId, status: "Activo", expiresAt,
     });
   }
+  if (order.accessDurationMonths !== undefined && !await repos.accessPeriods.findByOrder(order.id)) {
+    if (!Number.isSafeInteger(order.accessDurationMonths) || order.accessDurationMonths < 1 || order.accessDurationMonths > 120) {
+      throw badRequest("La duración contratada no es válida.");
+    }
+    const activatedAt = new Date(businessNow());
+    await repos.accessPeriods.create({
+      id: newId("period"), orderId: order.id, enrollmentId: enrollment.id,
+      activatedAt: activatedAt.toISOString(), durationMonths: order.accessDurationMonths,
+      expiresAt: addUtcCalendarMonths(activatedAt, order.accessDurationMonths).toISOString(), status: "active",
+    });
+    if (!await repos.enrollments.markPeriodModel(enrollment.id, order.id)) {
+      throw new Error("No se pudo confirmar el modelo de acceso de la inscripción.");
+    }
+  }
   return undefined;
+}
+
+/** Caller owns the transaction. Only an order with a snapshot enters this path. */
+async function applyExperimentalPeriodStatus(order: StoredOrder, status: "disputed" | "refunded" | "active"): Promise<StoredOrder["fulfillmentIssue"]> {
+  const repos = getRepositories();
+  const period = await repos.accessPeriods.findByOrder(order.id);
+  // Paid orders marked for reconciliation never granted a right.
+  if (!period) return order.fulfillmentIssue;
+  const enrollment = await repos.enrollments.findById(period.enrollmentId);
+  if (!enrollment || enrollment.courseId !== order.courseId || enrollment.studentEmail.toLowerCase() !== order.email.toLowerCase()) {
+    throw new Error("La relación entre orden e inscripción no es válida.");
+  }
+  await repos.enrollments.claimActivation(enrollment.id);
+  const now = new Date(businessNow()).toISOString();
+  if (status === "active") {
+    if (period.status !== "disputed") return order.fulfillmentIssue;
+    const other = await repos.accessPeriods.activeForEnrollment(enrollment.id, now);
+    if (other && other.orderId !== order.id && period.expiresAt > now) return "active_access";
+  }
+  await repos.accessPeriods.setStatus(order.id, status);
+  const current = await repos.accessPeriods.activeForEnrollment(enrollment.id, now);
+  if (current) {
+    const course = await repos.courses.findById(enrollment.courseId);
+    const cap = course?.lifecycle !== "on-demand" && course?.expiresOn ? courseExpiryInstant(course.expiresOn) : undefined;
+    await repos.enrollments.setExpiresAt(enrollment.id, cap && cap < current.expiresAt ? cap : current.expiresAt);
+    await repos.enrollments.updateStatus(enrollment.id, "Activo");
+  } else {
+    await repos.enrollments.updateStatus(enrollment.id, "Revocado");
+  }
+  return order.fulfillmentIssue;
 }
 
 export async function applyOrderTransition(input: Transition): Promise<StoredPaymentEvent | null> {
@@ -117,8 +180,12 @@ export async function applyOrderTransition(input: Transition): Promise<StoredPay
         }
         let fulfillmentIssue: StoredOrder["fulfillmentIssue"];
         if (order.estado !== input.status) {
-          if (input.status === "Pagado") {
+          if (order.accessDurationMonths !== undefined && order.estado === "En disputa" && input.status === "Pagado") {
+            fulfillmentIssue = await applyExperimentalPeriodStatus(order, "active");
+          } else if (input.status === "Pagado") {
             fulfillmentIssue = await activateEnrollment(order, input.approvedAt);
+          } else if (order.accessDurationMonths !== undefined && (input.status === "En disputa" || input.status === "Reembolsado")) {
+            fulfillmentIssue = await applyExperimentalPeriodStatus(order, input.status === "En disputa" ? "disputed" : "refunded");
           } else {
             const enrollment = await repos.enrollments.findByStudentAndCourse(order.email, order.courseId);
             if (enrollment && !(order.estado === "Pendiente" && input.status === "Rechazado")) {
@@ -136,9 +203,11 @@ export async function applyOrderTransition(input: Transition): Promise<StoredPay
           reason: fulfillmentIssue
             ? `${input.reason}. ${fulfillmentIssue === "payment_expired" ? "Plazo de pago vencido" :
               fulfillmentIssue === "identity_mismatch" ? "Datos de la cuenta no coinciden" :
-              fulfillmentIssue === "account_unavailable" ? "Cuenta no disponible" : "Curso cerrado"}; acceso no activado.`
+              fulfillmentIssue === "account_unavailable" ? "Cuenta no disponible" :
+              fulfillmentIssue === "legacy_access_review" ? "Inscripción histórica requiere revisión" :
+              fulfillmentIssue === "active_access" ? "Ya existe acceso vigente; cobro requiere conciliación" : "Curso cerrado"}; acceso no activado.`
             : input.reason,
-          createdAt: nowIso(),
+          createdAt: new Date(businessNow()).toISOString(),
           ...(input.actorId ? { actorId: input.actorId } : {}),
           ...(input.providerEventId ? { providerEventId: input.providerEventId } : {}),
           ...(input.providerPaymentId ? { providerPaymentId: input.providerPaymentId } : {}),

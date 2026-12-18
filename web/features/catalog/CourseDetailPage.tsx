@@ -35,6 +35,7 @@ export default function CourseDetailPage({ slug }: { slug: string }) {
   }, [slug]);
 
   useEffect(() => {
+    if (new URLSearchParams(window.location.search).get("renovar") === "1") setCheckoutOpen(true);
     void load();
   }, [load]);
 

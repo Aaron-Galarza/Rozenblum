@@ -88,6 +88,9 @@ export type StoredCourse = {
   requestId?: string;
   /** Days of access after payment; course expiry is an additional cap. */
   accessDays?: number;
+  /** Experimental on-demand duration. Only snapshotted when explicitly enabled outside production. */
+  accessDurationMonths?: number;
+  lifecycle?: "on-demand";
   /** Last day of the course in Buenos Aires. Legacy courses may lack it. */
   expiresOn?: string;
   /** Internal write fence shared by checkout and expiry transactions. */
@@ -120,7 +123,7 @@ export type StoredCourseArchive = {
 export type PublicCourseRecord = Pick<
   StoredCourse,
   | "legacyId" | "slug" | "title" | "description" | "price" | "priceCents"
-  | "duration" | "level" | "img" | "professor" | "accessDays"
+  | "duration" | "level" | "img" | "professor" | "accessDays" | "accessDurationMonths" | "lifecycle"
   | "expiresOn"
   | "status" | "temario"
 > & { modules: { id: number }[] };
@@ -133,8 +136,25 @@ export type StoredEnrollment = {
   status: "Activo" | "Pendiente" | "Completado" | "Revocado";
   startedAt: string;
   completedLessonIds: string[];
+  /** Explicit opt-in; absence remains legacy even when the course is experimental. */
+  accessModel?: "period-v1";
+  /** Identifies the first experimental order that created this pending enrollment. */
+  pendingPeriodOrderId?: string;
   /** ISO timestamp when the purchased access ends. Absent means no expiry. */
   expiresAt?: string;
+  /** Internal transaction fence for experimental payment activation. */
+  activationSequence?: number;
+};
+
+/** A paid access entitlement. Historical enrollments are not backfilled automatically. */
+export type StoredAccessPeriod = {
+  id: string;
+  enrollmentId: string;
+  orderId: string;
+  activatedAt: string;
+  durationMonths: number;
+  expiresAt: string;
+  status: "active" | "disputed" | "refunded";
 };
 
 export type StoredOrder = {
@@ -160,8 +180,10 @@ export type StoredOrder = {
   paymentUrl?: string;
   paymentExpiresAt?: string;
   paymentId?: string;
+  /** Immutable purchase snapshot; absent for legacy orders. */
+  accessDurationMonths?: number;
   /** Provider confirmed after a deadline; payment needs human review. */
-  fulfillmentIssue?: "course_closed" | "payment_expired" | "identity_mismatch" | "account_unavailable";
+  fulfillmentIssue?: "course_closed" | "payment_expired" | "identity_mismatch" | "account_unavailable" | "active_access" | "legacy_access_review";
 };
 
 export type StoredPaymentEvent = {
@@ -253,6 +275,8 @@ export type CourseInput = {
   title: string;
   description: string;
   priceCents: number;
+  lifecycle?: "on-demand";
+  accessDurationMonths?: number;
   duration: string;
   level: string;
   professor: string;

@@ -167,9 +167,18 @@ test("Atlas persists auth, revocation and enrollment ownership", async () => {
     const raceWinner = (await repositories.courses.findById(courseId))!;
     assert.equal(raceWinner.revision, (beforeRace.revision ?? 0) + 1);
     assert.ok(["Concurrent A", "Concurrent B"].includes(raceWinner.modules[0]!.title));
-    assert.equal((await api(server.baseUrl, `/api/admin/courses/${courseId}`, {
+    // A published course without orders or enrollments may be deleted. Use a
+    // separate course: the remainder of this test needs the original course.
+    const removable = await repositories.courses.create({
+      title: "Removable Atlas course", description: "No purchase history", priceCents: 100_000,
+      duration: "Online", level: "Inicial", img: "", professor: professor.name,
+      professorEmail: professor.email, status: "published", expiresOn: "2099-12-31",
+    });
+    assert.equal(await repositories.enrollments.existsByCourse(removable.legacyId), false);
+    assert.equal(await repositories.orders.existsByCourse(removable.legacyId), false);
+    assert.equal((await api(server.baseUrl, `/api/admin/courses/${removable.legacyId}`, {
       method: "DELETE", token: adminLogin.body.data.token,
-    })).status, 400);
+    })).status, 204);
     const publicList = await api<{ data: { slug: string; professorId?: string }[] }>(server.baseUrl, "/api/courses");
     assert.equal(publicList.body.data.length, 1);
     assert.equal(publicList.body.data[0]?.professorId, undefined);
@@ -263,7 +272,7 @@ test("Atlas persists auth, revocation and enrollment ownership", async () => {
     const studentToken = studentLogin.body.data.token;
     assert.equal((await api(server.baseUrl, "/api/auth/session", { token: studentToken })).status, 200);
     assert.equal((await api(server.baseUrl, "/api/admin/overview", { token: studentToken })).status, 403);
-    assert.equal((await api(server.baseUrl, `/api/student/enrollments/${otherEnrollment.id}`, { token: studentToken })).status, 403);
+    assert.equal((await api(server.baseUrl, `/api/student/enrollments/${otherEnrollment.id}`, { token: studentToken })).status, 404);
 
     const buyerDni = "28999888";
     const checkout = await api<{ data: { order: { id: string }; enrollment: { id: string } } }>(

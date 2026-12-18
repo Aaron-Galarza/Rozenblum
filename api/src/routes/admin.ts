@@ -69,7 +69,7 @@ adminRouter.get(
     res.setHeader("X-Total-Courses", String(totals.cursos));
     res.setHeader("X-Total-Orders", String(totals.orders));
     res.setHeader("X-Total-Enrollments", String(totals.inscripciones));
-    sendData(res, overview);
+    sendData(res, { ...overview, capabilities: { onDemandCourses: process.env.NODE_ENV !== "production" && process.env.ROZENBLUM_ACCESS_PERIODS_EXPERIMENT === "1" } });
   }),
 );
 

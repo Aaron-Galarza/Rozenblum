@@ -191,9 +191,18 @@ export function createMockAccountsRepositories(db: Memory) {
         startedAt: nowIso(),
         completedLessonIds: input.completedLessonIds ?? [],
         expiresAt: input.expiresAt,
+        pendingPeriodOrderId: input.pendingPeriodOrderId,
       };
       db.enrollments.push(enrollment);
       return clone(enrollment);
+    },
+    async markPeriodModel(id, orderId) {
+      const enrollment = db.enrollments.find((item) => item.id === id);
+      if (!enrollment || (enrollment.accessModel !== "period-v1" &&
+        !(enrollment.accessModel === undefined && enrollment.pendingPeriodOrderId === orderId))) return false;
+      enrollment.accessModel = "period-v1";
+      delete enrollment.pendingPeriodOrderId;
+      return true;
     },
     async updateCompletedLesson(id, lessonId, completed) {
       const enrollment = db.enrollments.find((e) => e.id === id);
@@ -214,6 +223,11 @@ export function createMockAccountsRepositories(db: Memory) {
       if (!enrollment) return null;
       enrollment.status = status;
       return clone(enrollment);
+    },
+    async claimActivation(id) {
+      const enrollment = db.enrollments.find((item) => item.id === id);
+      if (!enrollment) throw new Error("Inscripción no encontrada al confirmar el pago.");
+      enrollment.activationSequence = (enrollment.activationSequence ?? 0) + 1;
     },
     async setExpiresAt(id, expiresAt) {
       const enrollment = db.enrollments.find((e) => e.id === id);

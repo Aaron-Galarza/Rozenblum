@@ -112,6 +112,8 @@ export type CourseDTO = {
   revision?: number;
   /** Days of access after payment; course expiry may end it sooner. */
   accessDays?: number;
+  lifecycle?: "on-demand";
+  accessDurationMonths?: number;
   /** Last calendar day when the course remains available in Buenos Aires. */
   expiresOn?: string;
   /** ISO instant when new registrations and payment preferences close. */
@@ -153,6 +155,16 @@ export type EnrollmentDTO = {
   status: "Activo" | "Pendiente" | "Completado" | "Revocado";
   /** ISO timestamp when the purchased access ends. Absent means no expiry. */
   expiresAt?: string;
+  /** Administrative projection; academic completion remains independent. */
+  effectiveAccess?: "active" | "expired" | "revoked" | "review";
+  /** Safe per-student entitlement summary; only present for the enabled experiment. */
+  individualAccess?: {
+    state: "active" | "expired" | "pending" | "revoked" | "review";
+    activatedAt?: string;
+    expiresAt?: string;
+    canRenew: boolean;
+    paymentReview?: boolean;
+  };
   modules: ModuleDTO[];
 };
 
@@ -320,7 +332,16 @@ export const coursePayloadSchema = z.object({
   img: z.string().trim().url().max(2048).refine(safeDocumentUrl, "La imagen debe usar http o https.").optional(),
   /** Days of access after payment. 0 means the course never expires. */
   accessDays: z.number().int().min(0).max(3650).optional(),
-  expiresOn: courseExpiryDateSchema,
+  expiresOn: courseExpiryDateSchema.optional(),
+  lifecycle: z.literal("on-demand").optional(),
+  accessDurationMonths: z.number().int().min(1).max(120).optional(),
+}).superRefine((value, ctx) => {
+  if (value.lifecycle === "on-demand") {
+    if (value.expiresOn || value.accessDays !== undefined) ctx.addIssue({ code: "custom", message: "El curso on-demand no usa vencimiento global ni días de acceso." });
+    if (value.accessDurationMonths === undefined) ctx.addIssue({ code: "custom", message: "Ingresá la duración de acceso en meses." });
+  } else if (!value.expiresOn || value.accessDurationMonths !== undefined) {
+    ctx.addIssue({ code: "custom", message: "Los cursos legacy requieren fecha de vencimiento." });
+  }
 });
 
 /* ──────────────────────────────────────────────────────────────────────────────
@@ -343,7 +364,7 @@ export type OrderDTO = {
   paymentProvider?: "mercadopago" | "manual";
   paymentUrl?: string;
   paymentExpiresAt?: string;
-  fulfillmentIssue?: "course_closed" | "payment_expired" | "identity_mismatch" | "account_unavailable";
+  fulfillmentIssue?: "course_closed" | "payment_expired" | "identity_mismatch" | "account_unavailable" | "active_access" | "legacy_access_review";
 };
 
 export const checkoutSchema = z.object({
@@ -461,6 +482,7 @@ export const contactSchema = z.object({
 export type ContactInput = z.infer<typeof contactSchema>;
 
 export type AdminOverviewDTO = {
+  capabilities?: { onDemandCourses: boolean };
   dashboard: AdminDashboardDTO;
   alumnos: AdminAlumnoDTO[];
   profesores: AdminProfesorDTO[];
@@ -506,6 +528,7 @@ export const adminCoursePatchSchema = z.object({
   /** Days of access after payment. 0 means the course never expires. */
   accessDays: z.number().int().min(0).max(3650).optional(),
   expiresOn: courseExpiryDateSchema.optional(),
+  accessDurationMonths: z.number().int().min(1).max(120).optional(),
 });
 
 export const orderStatusSchema = z.object({
@@ -605,6 +628,8 @@ export type AdminCursoDTO = {
   completion: number;
   estado: "Publicado" | "Borrador";
   expiresOn?: string;
+  lifecycle?: "on-demand";
+  accessDurationMonths?: number;
   /** Optimistic-concurrency version for admin edits. */
   revision?: number;
 };

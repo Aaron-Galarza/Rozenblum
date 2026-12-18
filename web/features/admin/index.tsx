@@ -251,7 +251,8 @@ export default function AdminView() {
                 <CursosSection
                   cursos={overview.cursos}
                   profesores={overview.profesores}
-                  onCreate={async ({ name, professorEmail, description, priceCents, duration, level, expiresOn, img }, idempotencyKey) => {
+                  onDemandEnabled={overview.capabilities?.onDemandCourses === true}
+                  onCreate={async ({ name, ...input }, idempotencyKey) => {
                     try {
                       await apiFetch("/api/admin/courses", {
                         method: "POST",
@@ -259,14 +260,8 @@ export default function AdminView() {
                         headers: idempotencyKey ? { "idempotency-key": idempotencyKey } : undefined,
                         body: {
                           title: name,
-                          professorEmail,
-                          description,
+                          ...input,
                           status: "draft",
-                          priceCents,
-                          duration,
-                          level,
-                          expiresOn,
-                          ...(img ? { img } : {}),
                         },
                       });
                     } catch (error) {

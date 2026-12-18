@@ -44,6 +44,34 @@ export function createMockRepositories(initial: Partial<Memory> = {}): Repositor
     courseArchives: createMockCourseArchiveRepository(db),
     enrollments,
     orders,
+    accessPeriods: {
+      async activeForEnrollment(enrollmentId, now) {
+        const period = db.accessPeriods.filter((item) => item.enrollmentId === enrollmentId && item.status === "active" && item.activatedAt <= now && item.expiresAt > now)
+          .sort((a, b) => b.expiresAt.localeCompare(a.expiresAt))[0];
+        return period ? clone(period) : null;
+      },
+      async setStatus(orderId, status) {
+        const period = db.accessPeriods.find((item) => item.orderId === orderId);
+        if (!period) throw new Error("Período no encontrado.");
+        period.status = status;
+      },
+      async latestForEnrollment(enrollmentId) {
+        const period = db.accessPeriods.filter((item) => item.enrollmentId === enrollmentId)
+          .sort((a, b) => b.activatedAt.localeCompare(a.activatedAt) || b.id.localeCompare(a.id))[0];
+        return period ? clone(period) : null;
+      },
+      async findByOrder(orderId) {
+        const period = db.accessPeriods.find((item) => item.orderId === orderId);
+        return period ? clone(period) : null;
+      },
+      async create(period) {
+        if (db.accessPeriods.some((item) => item.orderId === period.orderId || item.id === period.id)) {
+          throw Object.assign(new Error("Período duplicado."), { code: 11000 });
+        }
+        db.accessPeriods.push(clone(period));
+        return clone(period);
+      },
+    },
     paymentEvents,
     conversations,
     contacts,

@@ -15,11 +15,27 @@ import type {
 } from "../types.js";
 import { canManageCourse, loadManagedCourse } from "./courses.js";
 import { assertEnrollmentAccess, loadEnrollment } from "./classroom.js";
-import { conversationToMessages, courseIndex, hasEnrollmentAccess } from "./mappers.js";
+import { conversationToMessages, courseIndex } from "./mappers.js";
+import { authorizeStudentAccess } from "./student-access.js";
 
 /** One page of history plus its real length, so routes can expose both. */
 export type MessagePage = { messages: ChatMessageDTO[]; total: number };
 const LATEST_MESSAGE_PAGE: Pagination = { limit: 500, offset: 0 };
+
+/** Checks the enrolled student's entitlement without treating staff as a student. */
+export async function authorizeChatEnrollment(course: StoredCourse, enrollment: StoredEnrollment, student?: StoredUser): Promise<void> {
+  const enabled = process.env.NODE_ENV !== "production" && process.env.ROZENBLUM_ACCESS_PERIODS_EXPERIMENT === "1";
+  let effective = enrollment;
+  if (enabled && enrollment.accessModel !== undefined) {
+    const owner = student ?? await getRepositories().users.findByEmail(enrollment.studentEmail);
+    if (!owner) throw forbidden("La cuenta del alumno no está disponible.");
+    effective = await authorizeStudentAccess(owner, course, enrollment);
+  }
+  assertEnrollmentAccess(effective, {
+    expired: "El acceso a este curso venció.",
+    denied: "La mensajería requiere una inscripción con acceso activo.",
+  });
+}
 
 async function ensureConversation(
   enrollment: StoredEnrollment,
@@ -97,10 +113,9 @@ export async function listStudentMessages(
 ): Promise<MessagePage> {
   const repos = getRepositories();
   const enrollment = await loadEnrollment(enrollmentId, user);
-  assertEnrollmentAccess(enrollment, {
-    expired: "Tu acceso a este curso venció.",
-    denied: "La mensajería se habilita cuando se aprueba tu acceso.",
-  });
+  const course = await repos.courses.findById(enrollment.courseId);
+  if (!course) throw notFound("Curso no encontrado.");
+  await authorizeChatEnrollment(course, enrollment, user);
   const conversation = await repos.conversations.findByStudentAndCourse(
     enrollment.studentEmail,
     enrollment.courseId,
@@ -117,10 +132,7 @@ export async function sendStudentMessage(
   const enrollment = await loadEnrollment(enrollmentId, user);
   const course = await repos.courses.findById(enrollment.courseId);
   if (!course) throw notFound("Curso no encontrado.");
-  assertEnrollmentAccess(enrollment, {
-    expired: "Tu acceso a este curso venció.",
-    denied: "La mensajería se habilita cuando se aprueba tu acceso.",
-  });
+  await authorizeChatEnrollment(course, enrollment, user);
 
   const conversation = await ensureConversation(enrollment, course);
   return appendMessage(conversation, user, text);
@@ -133,8 +145,18 @@ export async function listTeacherConversations(user: StoredUser): Promise<Conver
   const byId = courseIndex(courses);
   const enrollments = await Promise.all(conversations.map((conversation) =>
     repos.enrollments.findByStudentAndCourse(conversation.studentEmail, conversation.courseId)));
-  const accessible = new Set(enrollments.filter((item) => item && hasEnrollmentAccess(item))
-    .map((item) => `${item!.courseId}:${item!.studentEmail.toLowerCase()}`));
+  const accessible = new Set<string>();
+  await Promise.all(enrollments.map(async (item) => {
+    if (!item) return;
+    const course = byId.get(item.courseId);
+    if (!course) return;
+    try {
+      await authorizeChatEnrollment(course, item);
+      accessible.add(`${item.courseId}:${item.studentEmail.toLowerCase()}`);
+    } catch (error) {
+      if (!(error instanceof ApiError) || error.status !== 403) throw error;
+    }
+  }));
 
   return conversations.filter((conversation) => {
     const course = byId.get(conversation.courseId);
@@ -155,10 +177,7 @@ async function loadTeacherStudentEnrollment(user: StoredUser, courseId: number, 
   const course = await loadManagedCourse(courseId, user);
   const enrollment = await repos.enrollments.findById(enrollmentId);
   if (!enrollment || enrollment.courseId !== courseId) throw notFound("Inscripción no encontrada.");
-  assertEnrollmentAccess(enrollment, {
-    expired: "El acceso del alumno a este curso venció.",
-    denied: "La mensajería se habilita cuando se aprueba el acceso del alumno.",
-  });
+  await authorizeChatEnrollment(course, enrollment);
   return { course, enrollment };
 }
 
@@ -204,10 +223,7 @@ async function loadTeacherConversation(
   const course = await getRepositories().courses.findById(conversation.courseId);
   if (!course || isCourseExpired(course)) throw forbidden("Este curso ya finalizó.");
   if (!canManageCourse(course, user)) throw forbidden("No gestionás este curso.");
-  assertEnrollmentAccess(enrollment, {
-    expired: "El acceso del alumno a este curso venció.",
-    denied: "La mensajería se habilita cuando se aprueba el acceso del alumno.",
-  });
+  await authorizeChatEnrollment(course, enrollment);
   return conversation;
 }
 

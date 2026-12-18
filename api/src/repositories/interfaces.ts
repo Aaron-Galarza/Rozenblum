@@ -2,6 +2,7 @@ import type { HomeContentDTO, OrderStatus, Role } from "@rozenblum/shared";
 import type { Pagination } from "../lib/pagination.js";
 import type {
   CourseInput,
+  StoredAccessPeriod,
   PublicCourseRecord,
   StoredAdminEvent,
   StoredContact,
@@ -103,6 +104,7 @@ export interface CourseRepository {
         | "temario"
         | "everPublished"
         | "accessDays"
+        | "accessDurationMonths"
         | "expiresOn"
       >
     >,
@@ -152,6 +154,8 @@ export interface EnrollmentRepository {
   listByCourseIds(courseIds: number[]): Promise<StoredEnrollment[]>;
   findById(id: string): Promise<StoredEnrollment | null>;
   findByStudentAndCourse(email: string, courseId: number): Promise<StoredEnrollment | null>;
+  /** A real write serializes experimental activations of this enrollment. */
+  claimActivation(id: string): Promise<void>;
   create(input: {
     studentEmail: string;
     studentName: string;
@@ -159,7 +163,9 @@ export interface EnrollmentRepository {
     status: StoredEnrollment["status"];
     completedLessonIds?: string[];
     expiresAt?: string;
+    pendingPeriodOrderId?: string;
   }): Promise<StoredEnrollment>;
+  markPeriodModel(id: string, orderId: string): Promise<boolean>;
   /** Atomically adds or removes one lesson, so retries never duplicate history. */
   updateCompletedLesson(
     id: string,
@@ -249,6 +255,7 @@ export type Repositories = {
   courseArchives: CourseArchiveRepository;
   enrollments: EnrollmentRepository;
   orders: OrderRepository;
+  accessPeriods: { create(period: StoredAccessPeriod): Promise<StoredAccessPeriod>; findByOrder(orderId: string): Promise<StoredAccessPeriod | null>; latestForEnrollment(enrollmentId: string): Promise<StoredAccessPeriod | null>; activeForEnrollment(enrollmentId: string, now: string): Promise<StoredAccessPeriod | null>; setStatus(orderId: string, status: StoredAccessPeriod["status"]): Promise<void> };
   paymentEvents: PaymentEventRepository;
   conversations: ConversationRepository;
   contacts: ContactRepository;

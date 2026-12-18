@@ -1,6 +1,7 @@
 import type { CheckoutInput } from "@rozenblum/shared";
 import { ApiError, notFound } from "../lib/http.js";
 import { isCourseEnrollmentOpen } from "../lib/course-expiry.js";
+import { businessNow } from "../lib/business-clock.js";
 import { verifyPassword } from "../lib/password.js";
 import { dniBinding } from "../lib/dni-binding.js";
 import { getRepositories } from "../repositories/index.js";
@@ -23,7 +24,7 @@ export async function resolveCheckoutParticipants(
 ): Promise<CheckoutParticipants> {
   const repos = getRepositories();
   const course = await repos.courses.findBySlug(input.courseSlug);
-  if (!course || course.status !== "published") {
+  if (!course || course.status !== "published" || await repos.courseArchives.findByCourseId(course.legacyId)) {
     throw notFound("El curso solicitado no está disponible.");
   }
   if (!isCourseEnrollmentOpen(course)) {
@@ -53,7 +54,7 @@ export async function resolveCheckoutParticipants(
       await repos.users.update(account.id, { studentDniBinding: account.studentDniBinding });
     }
   } else {
-    const pendingHash = await repos.orders.findPendingDniHash(input.email, new Date().toISOString());
+    const pendingHash = await repos.orders.findPendingDniHash(input.email, new Date(businessNow()).toISOString());
     if (pendingHash && !await verifyPassword(input.dni, pendingHash)) throw checkoutDniMismatch();
   }
 

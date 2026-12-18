@@ -7,9 +7,11 @@ import { verifyToken } from "./token.js";
 import { onChatAccessChanged, onChatChanged, onCourseRemoved } from "./chat-events.js";
 import { getRepositories } from "../repositories/index.js";
 import type { StoredUser } from "../types.js";
-import { assertEnrollmentAccess, loadEnrollment } from "../services/classroom.js";
+import { loadEnrollment } from "../services/classroom.js";
+import { authorizeChatEnrollment } from "../services/chat.js";
 import { loadManagedCourse } from "../services/courses.js";
 import { conversationToMessages } from "../services/mappers.js";
+import { ApiError } from "./http.js";
 
 const SOCKET_PATH = "/api/chat/socket";
 const MAX_CONNECTIONS = 1_000;
@@ -27,20 +29,31 @@ async function authenticatedUser(token: string): Promise<StoredUser | null> {
 }
 
 async function authorizedRoom(user: StoredUser, path: string): Promise<string | null> {
+  try {
+    return await resolveAuthorizedRoom(user, path);
+  } catch (error) {
+    if (error instanceof ApiError && (error.status === 403 || error.status === 404)) return null;
+    throw error;
+  }
+}
+
+async function resolveAuthorizedRoom(user: StoredUser, path: string): Promise<string | null> {
   const student = STUDENT_PATH.exec(path);
   if (student && user.role === "alumno") {
     const enrollment = await loadEnrollment(student[1], user);
-    assertEnrollmentAccess(enrollment, { expired: "Acceso vencido", denied: "Acceso denegado" });
+    const course = await getRepositories().courses.findById(enrollment.courseId);
+    if (!course) return null;
+    await authorizeChatEnrollment(course, enrollment, user);
     return `${enrollment.courseId}:${enrollment.studentEmail.toLowerCase()}`;
   }
   const teacher = TEACHER_PATH.exec(path);
   if (teacher && (user.role === "profesor" || user.role === "admin")) {
     const courseId = Number(teacher[1]);
     if (!Number.isSafeInteger(courseId)) return null;
-    await loadManagedCourse(courseId, user);
+    const course = await loadManagedCourse(courseId, user);
     const enrollment = await getRepositories().enrollments.findById(teacher[2]);
     if (!enrollment || enrollment.courseId !== courseId) return null;
-    assertEnrollmentAccess(enrollment, { expired: "Acceso vencido", denied: "Acceso denegado" });
+    await authorizeChatEnrollment(course, enrollment);
     return `${courseId}:${enrollment.studentEmail.toLowerCase()}`;
   }
   return null;
@@ -89,7 +102,14 @@ export function attachChatWebSocket(server: Server): () => void {
       if (subscriptions.has(client)) {
         if (input && typeof input === "object" && !Array.isArray(input) &&
           Object.keys(input).length === 1 && (input as { type?: unknown }).type === "ping") {
-          client.send(JSON.stringify({ type: "pong" }));
+          const subscription = subscriptions.get(client)!;
+          void (async () => {
+            const user = await authenticatedUser(subscription.token);
+            const room = user && await authorizedRoom(user, subscription.path);
+            if (client.readyState !== WebSocket.OPEN) return;
+            if (room !== subscription.room) { client.close(1008, "Acceso finalizado"); return; }
+            client.send(JSON.stringify({ type: "pong" }));
+          })().catch(() => client.close(1011, "No se pudo verificar el acceso"));
         } else {
           client.close(1008, "Mensaje inválido");
         }
@@ -151,9 +171,14 @@ export function attachChatWebSocket(server: Server): () => void {
     for (const [client, subscription] of subscriptions) {
       if (subscription.room !== room || client.readyState !== WebSocket.OPEN) continue;
       targeted += 1;
-      if (!verifyToken(subscription.token)) { client.close(1008, "Sesión vencida"); continue; }
-      const [item] = conversationToMessages({ ...conversation, messages: [message] }, subscription.user.email);
-      client.send(JSON.stringify({ type: "message", message: item }));
+      void (async () => {
+        const user = await authenticatedUser(subscription.token);
+        const authorized = user && await authorizedRoom(user, subscription.path);
+        if (client.readyState !== WebSocket.OPEN || subscriptions.get(client) !== subscription) return;
+        if (authorized !== room) { client.close(1008, "Acceso finalizado"); return; }
+        const [item] = conversationToMessages({ ...conversation, messages: [message] }, user!.email);
+        client.send(JSON.stringify({ type: "message", message: item }));
+      })().catch(() => client.close(1011, "No se pudo verificar el acceso"));
     }
     logger.debug("chat_ws_change", { messageId: message.id, subscribers: targeted,
       durationMs: Math.round(performance.now() - started) });

@@ -21,6 +21,7 @@ import type {
   StoredUser,
 } from "../types.js";
 import { courseEnrollmentClosesAt } from "../lib/course-expiry.js";
+import { businessNow } from "../lib/business-clock.js";
 
 export function userToDTO(user: StoredUser): UserDTO {
   return {
@@ -50,6 +51,8 @@ function baseCourseDTO(course: PublicCourseRecord): CourseDTO {
     status: course.status,
     temario: course.temario.map(({ mod, title, lessons }) => ({ mod, title, lessons: [...lessons] })),
     ...(course.accessDays !== undefined ? { accessDays: course.accessDays } : {}),
+    ...(course.lifecycle ? { lifecycle: course.lifecycle } : {}),
+    ...(course.accessDurationMonths !== undefined ? { accessDurationMonths: course.accessDurationMonths } : {}),
     ...(course.expiresOn ? { expiresOn: course.expiresOn } : {}),
     ...(course.expiresOn ? { enrollmentClosesAt: courseEnrollmentClosesAt(course.expiresOn) } : {}),
   };
@@ -124,7 +127,7 @@ export function totalLessons(course: StoredCourse): number {
 /** A purchased access window that has already elapsed. */
 export function isEnrollmentExpired(
   enrollment: Pick<StoredEnrollment, "expiresAt">,
-  now = Date.now(),
+  now = businessNow(),
 ): boolean {
   if (!enrollment.expiresAt) return false;
   const expiresAt = Date.parse(enrollment.expiresAt);
@@ -134,7 +137,7 @@ export function isEnrollmentExpired(
 /** Pending, revoked and expired enrollments cannot open the classroom. */
 export function hasEnrollmentAccess(
   enrollment: Pick<StoredEnrollment, "status" | "expiresAt">,
-  now = Date.now(),
+  now = businessNow(),
 ): boolean {
   return (
     enrollment.status !== "Pendiente" &&
@@ -205,10 +208,11 @@ export function authoringModulesToDTO(course: StoredCourse): ModuleDTO[] {
 export function enrollmentToDTO(
   enrollment: StoredEnrollment,
   course: StoredCourse,
+  now = businessNow(),
 ): EnrollmentDTO {
   const progress = computeProgress(course, enrollment.completedLessonIds);
-  const expired = isEnrollmentExpired(enrollment);
-  const canAccess = hasEnrollmentAccess(enrollment);
+  const expired = isEnrollmentExpired(enrollment, now);
+  const canAccess = hasEnrollmentAccess(enrollment, now);
   const status =
     !canAccess
       ? expired && enrollment.status !== "Revocado"
@@ -264,7 +268,7 @@ export function courseStructure(
 export function orderToDTO(order: StoredOrder): OrderDTO {
   const paymentExpired = order.paymentProvider === "mercadopago" &&
     (order.estado === "Pendiente" || order.estado === "Rechazado") &&
-    Boolean(order.paymentExpiresAt && Date.parse(order.paymentExpiresAt) <= Date.now());
+    Boolean(order.paymentExpiresAt && Date.parse(order.paymentExpiresAt) <= businessNow());
   return {
     id: order.id,
     alumno: order.alumno,
@@ -280,7 +284,7 @@ export function orderToDTO(order: StoredOrder): OrderDTO {
     fulfillmentIssue: order.fulfillmentIssue,
     paymentUrl: !order.fulfillmentIssue && !paymentExpired &&
       (order.estado === "Pendiente" || order.estado === "Rechazado") &&
-      (!order.paymentExpiresAt || Date.parse(order.paymentExpiresAt) > Date.now())
+      (!order.paymentExpiresAt || Date.parse(order.paymentExpiresAt) > businessNow())
       ? order.paymentUrl : undefined,
   };
 }
@@ -385,6 +389,8 @@ export function adminCurso(
     completion,
     estado: course.status === "published" ? "Publicado" : "Borrador",
     expiresOn: course.expiresOn,
+    lifecycle: course.lifecycle,
+    accessDurationMonths: course.accessDurationMonths,
     revision: course.revision ?? 0,
   };
 }
