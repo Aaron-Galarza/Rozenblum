@@ -50,6 +50,17 @@ export function createMockPaymentsRepositories(db: Memory) {
         .sort((a, b) => b.createdAt.localeCompare(a.createdAt)).map(clone);
       return page ? items.slice(page.offset, page.offset + page.limit) : items;
     },
+    async listReconciliation(page, issue, status) {
+      const rows = db.orders.filter((order) => (issue ? order.fulfillmentIssue === issue :
+        order.fulfillmentIssue === "active_access" || order.fulfillmentIssue === "legacy_access_review") &&
+        (!status || order.estado === status)).sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id));
+      return rows.slice(page.offset, page.offset + page.limit).map(clone);
+    },
+    async countReconciliation(issue, status) {
+      return db.orders.filter((order) => (issue ? order.fulfillmentIssue === issue :
+        order.fulfillmentIssue === "active_access" || order.fulfillmentIssue === "legacy_access_review") &&
+        (!status || order.estado === status)).length;
+    },
     async countVisibleForAdmin() {
       return db.orders.filter(isVisibleForAdmin).length;
     },

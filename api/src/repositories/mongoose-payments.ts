@@ -59,6 +59,15 @@ export function createMongoosePaymentsRepositories() {
         .skip(page?.offset ?? 0).limit(page?.limit ?? LIST_HARD_LIMIT).lean().exec();
       return docs.map((doc) => clean<StoredOrder>(doc));
     },
+    async listReconciliation(page, issue, status) {
+      const docs = await OrderModel.find({ fulfillmentIssue: issue ?? { $in: ["active_access", "legacy_access_review"] },
+        ...(status ? { estado: status } : {}) }).sort({ createdAt: -1, id: -1 }).skip(page.offset).limit(page.limit).lean().exec();
+      return docs.map((doc) => clean<StoredOrder>(doc));
+    },
+    async countReconciliation(issue, status) {
+      return OrderModel.countDocuments({ fulfillmentIssue: issue ?? { $in: ["active_access", "legacy_access_review"] },
+        ...(status ? { estado: status } : {}) }).exec();
+    },
     async countVisibleForAdmin() {
       return OrderModel.countDocuments(ADMIN_VISIBLE_FILTER).exec();
     },

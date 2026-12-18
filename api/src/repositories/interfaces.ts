@@ -186,6 +186,8 @@ export interface OrderRepository {
   expireDue(now: string): Promise<number>;
   list(page?: Pagination): Promise<StoredOrder[]>;
   listVisibleForAdmin(page?: Pagination): Promise<StoredOrder[]>;
+  listReconciliation(page: Pagination, issue?: StoredOrder["fulfillmentIssue"], status?: OrderStatus): Promise<StoredOrder[]>;
+  countReconciliation(issue?: StoredOrder["fulfillmentIssue"], status?: OrderStatus): Promise<number>;
   countVisibleForAdmin(): Promise<number>;
   /** Streams all visible records for an administrator export. */
   iterateVisibleForAdmin(): AsyncIterable<StoredOrder>;

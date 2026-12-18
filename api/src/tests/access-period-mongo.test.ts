@@ -375,7 +375,60 @@ test("isolated MongoDB creates one transactional period per approved order", asy
     } finally {
       setBusinessClockForTests();
     }
+    const reconList = (query = "") => api<{ data: { id: string; fulfillmentIssue: string; financialStatus: string; accessStatus: string; period?: unknown }[] }>(
+      server.baseUrl, `/api/admin/reconciliations?limit=1${query}`, { token: adminLogin.body.data.token });
+    assert.equal((await api(server.baseUrl, "/api/admin/reconciliations")).status, 401);
+    assert.equal((await api(server.baseUrl, "/api/admin/reconciliations", { token: raceToken })).status, 403);
+    assert.equal((await api(server.baseUrl, "/api/admin/reconciliations", { token: tokenTeacher })).status, 403);
+    const originalNodeEnv = process.env.NODE_ENV;
+    process.env.NODE_ENV = "production";
+    try { assert.equal((await api(server.baseUrl, "/api/admin/reconciliations", { token: adminLogin.body.data.token })).status, 404); }
+    finally { if (originalNodeEnv === undefined) delete process.env.NODE_ENV; else process.env.NODE_ENV = originalNodeEnv; }
+    const noPeriodBefore = await reconList(`&issue=active_access&status=Pagado`);
+    assert.equal(noPeriodBefore.status, 200);
+    assert.equal(noPeriodBefore.body.data.length, 1);
+    assert.ok(Number(noPeriodBefore.headers.get("x-total-count")) >= 1);
+    assert.equal(noPeriodBefore.body.data.some((item) => item.id === unresolved.id && item.accessStatus === "review" && !item.period), true);
+    assert.equal((await reconList("&issue=legacy_access_review&status=Reembolsado")).body.data.length, 0);
+    const legacyIssue = await api<{ data: { fulfillmentIssue: string; financialStatus: string; enrollmentId?: string; period?: unknown; events: unknown[] } }>(
+      server.baseUrl, "/api/admin/reconciliations/legacy-review", { token: adminLogin.body.data.token });
+    assert.equal(legacyIssue.status, 200);
+    assert.equal(legacyIssue.body.data.fulfillmentIssue, "legacy_access_review");
+    assert.equal(legacyIssue.body.data.financialStatus, "Pagado");
+    assert.equal(legacyIssue.body.data.enrollmentId, historical.id);
+    assert.equal(legacyIssue.body.data.period, undefined);
+    assert.ok(legacyIssue.body.data.events.length > 0);
+    assert.equal(JSON.stringify(legacyIssue.body).includes("dniPasswordHash"), false);
+    assert.equal(JSON.stringify(legacyIssue.body).includes("paymentUrl"), false);
+    await OrderModel.updateOne({ id: purchaseB.order.id }, { $set: { fulfillmentIssue: "active_access" } });
+    const withPeriod = await api<{ data: { period?: { id: string; status: string }; enrollmentId?: string } }>(
+      server.baseUrl, `/api/admin/reconciliations/${purchaseB.order.id}`, { token: adminLogin.body.data.token });
+    assert.equal(withPeriod.body.data.enrollmentId, enrollmentB!.id);
+    assert.equal(withPeriod.body.data.period?.status, "active");
+    await OrderModel.updateOne({ id: purchaseB.order.id }, { $unset: { fulfillmentIssue: 1 } });
+    assert.equal((await reconList("&status=NoValido")).status, 400);
+    assert.equal((await reconList("&issue=course_closed")).status, 400);
+    const reconBefore = { order: await findOrder(unresolved.id), periods: await AccessPeriodModel.countDocuments({ orderId: unresolved.id }),
+      events: (await repos.paymentEvents.listByOrder(unresolved.id)).length };
+    const readOnlyDetail = await api(server.baseUrl, `/api/admin/reconciliations/${unresolved.id}`, { token: adminLogin.body.data.token });
+    assert.equal(readOnlyDetail.status, 200);
+    assert.deepEqual(await findOrder(unresolved.id), reconBefore.order);
+    assert.equal(await AccessPeriodModel.countDocuments({ orderId: unresolved.id }), reconBefore.periods);
+    assert.equal((await repos.paymentEvents.listByOrder(unresolved.id)).length, reconBefore.events);
+    await financial(unresolved.id, "En disputa", "recon-dispute", `payment-${unresolved.id}`);
+    const disputedRecon = await api<{ data: { financialStatus: string; accessStatus: string; events: { nextStatus: string }[] } }>(
+      server.baseUrl, `/api/admin/reconciliations/${unresolved.id}`, { token: adminLogin.body.data.token });
+    assert.equal(disputedRecon.body.data.financialStatus, "En disputa");
+    assert.equal(disputedRecon.body.data.accessStatus, "revoked");
+    assert.ok(disputedRecon.body.data.events.some((event) => event.nextStatus === "En disputa"));
+    assert.equal((await AccessPeriodModel.countDocuments({ orderId: unresolved.id })), reconBefore.periods);
+    assert.equal((await repos.paymentEvents.listByOrder(unresolved.id)).length, reconBefore.events + 1);
     await financial(unresolved.id, "Reembolsado", "refund-no-period", `payment-${unresolved.id}`);
+    const refundedDetail = await api<{ data: { financialStatus: string; accessStatus: string; events: { nextStatus: string }[] } }>(
+      server.baseUrl, `/api/admin/reconciliations/${unresolved.id}`, { token: adminLogin.body.data.token });
+    assert.equal(refundedDetail.body.data.financialStatus, "Reembolsado");
+    assert.equal(refundedDetail.body.data.accessStatus, "revoked");
+    assert.ok(refundedDetail.body.data.events.some((event) => event.nextStatus === "Reembolsado"));
     assert.equal((await findOrder(unresolved.id))?.estado, "Reembolsado");
     assert.equal((await repos.enrollments.findById(enrollment.id))?.status, "Activo");
     assert.equal((await AccessPeriodModel.findOne({ orderId: racePeriods[0].orderId }).lean())?.status, "active");
