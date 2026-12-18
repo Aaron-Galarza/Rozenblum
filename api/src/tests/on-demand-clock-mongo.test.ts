@@ -18,12 +18,16 @@ test("controlled business time preserves independent periods and previously arch
   assert.equal(uri, "mongodb://127.0.0.1:27028/?replicaSet=rs0&directConnection=true");
   const databaseName = `rozenblum_clock_${randomUUID().replaceAll("-", "")}`;
   await mongoose.connect(uri, { dbName: databaseName });
-  const server = await startTestServer();
+  let server = await startTestServer();
   const previousFlag = process.env.ROZENBLUM_ACCESS_PERIODS_EXPERIMENT;
+  const previousCreation = process.env.ROZENBLUM_ON_DEMAND_COURSE_CREATION;
+  const previousSales = process.env.ROZENBLUM_ON_DEMAND_SALES;
   let now = Date.parse("2027-01-10T12:00:00.000Z");
   setBusinessClockForTests(() => now);
   try {
     process.env.ROZENBLUM_ACCESS_PERIODS_EXPERIMENT = "1";
+    process.env.ROZENBLUM_ON_DEMAND_COURSE_CREATION = "true";
+    process.env.ROZENBLUM_ON_DEMAND_SALES = "true";
     const repos = createMongooseRepositories();
     setRepositoriesForTests(repos);
     await Promise.all([AccessPeriodModel.init(), EnrollmentModel.init(), OrderModel.init(), PaymentEventModel.init()]);
@@ -36,13 +40,16 @@ test("controlled business time preserves independent periods and previously arch
     };
     const admin = await login("admin@clock.test", "admin-password");
     delete process.env.ROZENBLUM_ACCESS_PERIODS_EXPERIMENT;
-    const disabled = await api<{ data: { capabilities: { onDemandCourses: boolean } } }>(server.baseUrl, "/api/admin/overview", { token: admin });
-    assert.equal(disabled.body.data.capabilities.onDemandCourses, false);
+    const disabled = await api<{ data: { capabilities: { onDemandCourseCreation: boolean; onDemandSales: boolean; paymentReconciliations: boolean } } }>(server.baseUrl, "/api/admin/overview", { token: admin });
+    assert.equal(disabled.body.data.capabilities.onDemandCourseCreation, false);
+    assert.equal(disabled.body.data.capabilities.onDemandSales, false);
+    assert.equal(disabled.body.data.capabilities.paymentReconciliations, true);
     process.env.ROZENBLUM_ACCESS_PERIODS_EXPERIMENT = "1";
     process.env.NODE_ENV = "production";
     try {
-      const production = await api<{ data: { capabilities: { onDemandCourses: boolean } } }>(server.baseUrl, "/api/admin/overview", { token: admin });
-      assert.equal(production.body.data.capabilities.onDemandCourses, false);
+      const production = await api<{ data: { capabilities: { onDemandCourseCreation: boolean; onDemandSales: boolean } } }>(server.baseUrl, "/api/admin/overview", { token: admin });
+      assert.equal(production.body.data.capabilities.onDemandCourseCreation, false);
+      assert.equal(production.body.data.capabilities.onDemandSales, false);
     } finally {
       process.env.NODE_ENV = "test";
     }
@@ -90,6 +97,38 @@ test("controlled business time preserves independent periods and previously arch
     const enrollmentA = await repos.enrollments.findByStudentAndCourse("a@clock.test", course.legacyId);
     assert.ok(enrollmentA);
     const tokenA = await login("a@clock.test", "33123456");
+    // Commercial rollback must survive an API restart under production-equivalent
+    // settings without invalidating persisted rights or pending provider orders.
+    const pendingResponse = await api<{ data: { order: { id: string } } }>(server.baseUrl, "/api/checkout", { method: "POST",
+      body: JSON.stringify({ courseSlug: course.slug, nombre: "Alumno pendiente", email: "pending@clock.test", dni: "33123460" }) });
+    assert.equal(pendingResponse.status, 201);
+    const pendingOrder = await repos.orders.findByReference(pendingResponse.body.data.order.id);
+    assert.ok(pendingOrder?.externalReference);
+    const pendingPreference = preferences.get(pendingOrder.externalReference);
+    assert.ok(pendingPreference);
+    payments.set("pending-approved", { id: "pending-approved", externalReference: pendingOrder.externalReference,
+      status: "approved", statusDetail: "accredited", amountCents: pendingPreference.priceCents, currency: "ARS", approvedAt: new Date(now).toISOString() });
+    process.env.ROZENBLUM_ON_DEMAND_COURSE_CREATION = "false";
+    process.env.ROZENBLUM_ON_DEMAND_SALES = "false";
+    process.env.NODE_ENV = "production";
+    await server.close();
+    server = await startTestServer();
+    assert.equal((await api(server.baseUrl, "/api/checkout", { method: "POST", body: JSON.stringify({ courseSlug: course.slug,
+      nombre: "Nuevo alumno", email: "new@clock.test", dni: "33123461" }) })).status, 403);
+    assert.equal((await api(server.baseUrl, `/api/orders/${pendingOrder.id}/reconcile`, { method: "POST",
+      body: JSON.stringify({ email: "pending@clock.test", paymentId: "pending-approved" }) })).status, 200);
+    const pendingEnrollment = await repos.enrollments.findByStudentAndCourse("pending@clock.test", course.legacyId);
+    assert.ok(pendingEnrollment);
+    const pendingPeriod = await repos.accessPeriods.findByOrder(pendingOrder.id);
+    assert.ok(pendingPeriod);
+    const stillEnabled = await api<{ data: EnrollmentDTO[] }>(server.baseUrl, "/api/student/enrollments", { token: await login("a@clock.test", "33123456") });
+    assert.equal(stillEnabled.body.data[0]?.individualAccess?.state, "active");
+    assert.equal((await api(server.baseUrl, "/api/admin/reconciliations", { token: admin })).status, 200);
+    process.env.NODE_ENV = "test";
+    process.env.ROZENBLUM_ON_DEMAND_COURSE_CREATION = "true";
+    process.env.ROZENBLUM_ON_DEMAND_SALES = "true";
+    await server.close();
+    server = await startTestServer();
     const progress = await api(server.baseUrl, `/api/student/enrollments/${enrollmentA.id}/progress`, { method: "PATCH", token: tokenA,
       body: JSON.stringify({ lessonId: "lesson-1", completed: true }) });
     assert.equal(progress.status, 200);
@@ -110,7 +149,7 @@ test("controlled business time preserves independent periods and previously arch
     assert.equal((await list(tokenA))[0]?.individualAccess?.expiresAt, a.period.expiresAt);
     assert.equal((await list(tokenB))[0]?.individualAccess?.expiresAt, b.period.expiresAt);
     delete process.env.ROZENBLUM_ACCESS_PERIODS_EXPERIMENT;
-    assert.deepEqual(await list(tokenB), []);
+    assert.equal((await list(tokenB))[0]?.individualAccess?.state, "active");
     process.env.ROZENBLUM_ACCESS_PERIODS_EXPERIMENT = "1";
 
     // A pre-existing legacy course with an experimental period: archive is an
@@ -199,8 +238,9 @@ test("controlled business time preserves independent periods and previously arch
     const edited = await api(server.baseUrl, `/api/admin/courses/${course.legacyId}`, { method: "PATCH", token: admin, body: JSON.stringify({ accessDurationMonths: 6 }) });
     assert.equal(edited.status, 200);
     assert.deepEqual(await repos.accessPeriods.findByOrder(b.order.id), b.period);
-    const overview = await api<{ data: { capabilities: { onDemandCourses: boolean }; cursos: { id: number; lifecycle?: string; accessDurationMonths?: number; estado: string }[] } }>(server.baseUrl, "/api/admin/overview", { token: admin });
-    assert.equal(overview.body.data.capabilities.onDemandCourses, true);
+    const overview = await api<{ data: { capabilities: { onDemandCourseCreation: boolean; onDemandSales: boolean }; cursos: { id: number; lifecycle?: string; accessDurationMonths?: number; estado: string }[] } }>(server.baseUrl, "/api/admin/overview", { token: admin });
+    assert.equal(overview.body.data.capabilities.onDemandCourseCreation, true);
+    assert.equal(overview.body.data.capabilities.onDemandSales, true);
     assert.deepEqual(overview.body.data.cursos.filter((item) => item.id === course.legacyId).map((item) => [item.lifecycle, item.accessDurationMonths, item.estado]), [["on-demand", 6, "Publicado"]]);
     assert.equal((await api(server.baseUrl, `/api/admin/courses/${course.legacyId}`, { method: "PATCH", token: admin, body: JSON.stringify({ status: "draft" }) })).status, 200);
     assert.equal((await api(server.baseUrl, `/api/student/enrollments/${enrollmentB.id}`, { token: tokenB })).status, 200);
@@ -235,6 +275,11 @@ test("controlled business time preserves independent periods and previously arch
     setBusinessClockForTests();
     if (previousFlag === undefined) delete process.env.ROZENBLUM_ACCESS_PERIODS_EXPERIMENT;
     else process.env.ROZENBLUM_ACCESS_PERIODS_EXPERIMENT = previousFlag;
+    if (previousCreation === undefined) delete process.env.ROZENBLUM_ON_DEMAND_COURSE_CREATION;
+    else process.env.ROZENBLUM_ON_DEMAND_COURSE_CREATION = previousCreation;
+    if (previousSales === undefined) delete process.env.ROZENBLUM_ON_DEMAND_SALES;
+    else process.env.ROZENBLUM_ON_DEMAND_SALES = previousSales;
+    process.env.NODE_ENV = "test";
     setPaymentGatewayForTests(null);
     await server.close();
     if (mongoose.connection.db?.databaseName === databaseName) await mongoose.connection.dropDatabase();

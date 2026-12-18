@@ -7,8 +7,6 @@ import { authorizeStudentAccess, type StudentAccessLookup } from "./student-acce
 import { hasEnrollmentAccess } from "./mappers.js";
 
 export type EffectiveAdminAccess = "active" | "expired" | "revoked" | "review";
-export const periodExperimentEnabled = () => process.env.NODE_ENV !== "production" && process.env.ROZENBLUM_ACCESS_PERIODS_EXPERIMENT === "1";
-
 export type AdminAccessBatch = {
   users: Map<string, StoredUser>;
   latest: Map<string, StoredAccessPeriod>;
@@ -51,7 +49,7 @@ export async function loadAdminAccessBatch(enrollments: StoredEnrollment[], now:
 /** Null means legacy: do not infer or migrate a historical entitlement. */
 export async function adminEnrollmentAccess(enrollment: StoredEnrollment, course: StoredCourse | undefined,
   archived: boolean, now = businessNow(), batch?: AdminAccessBatch): Promise<{ state: EffectiveAdminAccess; effective: StoredEnrollment } | null> {
-  if (!periodExperimentEnabled() || (enrollment.accessModel === undefined && !enrollment.pendingPeriodOrderId)) return null;
+  if (enrollment.accessModel === undefined && !enrollment.pendingPeriodOrderId) return null;
   if (!course || archived || isCourseExpired(course, now) || enrollment.status === "Revocado") return { state: "revoked", effective: enrollment };
   const repos = getRepositories();
   const user = batch ? batch.users.get(enrollment.studentEmail.toLowerCase()) : await repos.users.findByEmail(enrollment.studentEmail);

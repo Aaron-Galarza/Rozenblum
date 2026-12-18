@@ -10,7 +10,7 @@ export function todayInBuenosAires(now = businessNow()): string {
 }
 
 export function isCourseExpired(course: Pick<StoredCourse, "expiresOn"> & Partial<Pick<StoredCourse, "lifecycle">>, now = businessNow()): boolean {
-  if (course.lifecycle === "on-demand") return process.env.NODE_ENV === "production" || process.env.ROZENBLUM_ACCESS_PERIODS_EXPERIMENT !== "1";
+  if (course.lifecycle === "on-demand") return false;
   return Boolean(course.expiresOn && course.expiresOn < todayInBuenosAires(now));
 }
 
@@ -25,7 +25,7 @@ export function courseEnrollmentClosesAt(expiresOn: string): string {
 }
 
 export function isCourseEnrollmentOpen(course: Pick<StoredCourse, "expiresOn"> & Partial<Pick<StoredCourse, "lifecycle">>, now = businessNow()): boolean {
-  if (course.lifecycle === "on-demand") return process.env.NODE_ENV !== "production" && process.env.ROZENBLUM_ACCESS_PERIODS_EXPERIMENT === "1";
+  if (course.lifecycle === "on-demand") return true;
   return !course.expiresOn || Date.parse(courseEnrollmentClosesAt(course.expiresOn)) > now;
 }
 

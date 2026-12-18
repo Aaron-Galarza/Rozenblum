@@ -168,7 +168,7 @@ export default function AdminView() {
         {/* ── SIDEBAR ── */}
         <aside className="w-full shrink-0 overflow-x-auto overscroll-x-contain lg:w-60 lg:overflow-x-hidden lg:overflow-y-auto" style={{ backgroundColor: "#173B6C" }}>
           <nav aria-label="Secciones de administración" className="flex w-max snap-x snap-mandatory py-1.5 lg:block lg:w-auto lg:snap-none lg:py-6">
-            {NAV_ITEMS.filter(({ key }) => key !== "conciliaciones" || overview?.capabilities?.onDemandCourses === true).map(({ key, label }) => (
+            {NAV_ITEMS.filter(({ key }) => key !== "conciliaciones" || overview?.capabilities?.paymentReconciliations === true).map(({ key, label }) => (
               <button
                 key={key}
                 onClick={() => setSection(key)}
@@ -252,7 +252,8 @@ export default function AdminView() {
                 <CursosSection
                   cursos={overview.cursos}
                   profesores={overview.profesores}
-                  onDemandEnabled={overview.capabilities?.onDemandCourses === true}
+                  onDemandCourseCreationEnabled={overview.capabilities?.onDemandCourseCreation === true}
+                  onDemandSalesEnabled={overview.capabilities?.onDemandSales === true}
                   onCreate={async ({ name, ...input }, idempotencyKey) => {
                     try {
                       await apiFetch("/api/admin/courses", {
@@ -320,7 +321,7 @@ export default function AdminView() {
                   }}
                 />
               )}
-              {section === "conciliaciones" && overview.capabilities?.onDemandCourses === true && <ConciliacionesSection />}
+              {section === "conciliaciones" && overview.capabilities?.paymentReconciliations === true && <ConciliacionesSection />}
               {section === "consultas" && <ConsultasSection />}
               {section === "reportes" && <ReportesSection reportes={overview.reportes} />}
             </>

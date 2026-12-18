@@ -5,9 +5,8 @@ import type { StoredCourse, StoredModule, PublicCourseRecord } from "../types.js
 import type { CourseRepository } from "./interfaces.js";
 import { clean, courseRevisionFilter } from "./mongoose-common.js";
 
-const experimentalCoursesEnabled = () => process.env.NODE_ENV !== "production" && process.env.ROZENBLUM_ACCESS_PERIODS_EXPERIMENT === "1";
 const visibleByDate = () => ({ $or: [
-  ...(experimentalCoursesEnabled() ? [{ lifecycle: "on-demand" as const }] : []),
+  { lifecycle: "on-demand" as const },
   { lifecycle: { $ne: "on-demand" as const }, $or: [{ expiresOn: { $exists: false } }, { expiresOn: null }, { expiresOn: { $gte: todayInBuenosAires() } }] },
 ] });
 
@@ -56,7 +55,7 @@ export function createMongooseCoursesRepositories() {
     async claimForCheckout(legacyId) {
       const result = await CourseModel.updateOne({
         legacyId, status: "published", $or: [
-          ...(experimentalCoursesEnabled() ? [{ lifecycle: "on-demand" as const }] : []),
+          { lifecycle: "on-demand" as const },
           { lifecycle: { $ne: "on-demand" as const }, $or: [{ expiresOn: { $exists: false } }, { expiresOn: { $gt: earliestOpenCourseExpiry() } }] },
         ],
       }, { $inc: { checkoutSequence: 1 } }).exec();

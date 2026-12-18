@@ -169,7 +169,7 @@ test("isolated MongoDB creates one transactional period per approved order", asy
     assert.equal((await sendChat(chatPath(purchaseEnrollment.id), tokenA, "No autorizado")).status, 403);
     assert.equal((await api(server.baseUrl, chatPath(purchaseEnrollment.id), { token: tokenB })).status, 404);
     delete process.env.ROZENBLUM_ACCESS_PERIODS_EXPERIMENT;
-    // Explicitly experimental courses are inaccessible when the feature is off.
+    // Expiry/archive restrictions remain in force independent of commercial flags.
     assert.equal((await api(server.baseUrl, chatPath(purchaseEnrollment.id), { token: tokenA })).status, 403);
     process.env.ROZENBLUM_ACCESS_PERIODS_EXPERIMENT = "1";
     assert.equal((await api(server.baseUrl, `/api/admin/courses/${course.legacyId}`, { method: "PATCH", token: adminLogin.body.data.token, body: JSON.stringify({ status: "draft" }) })).status, 200);

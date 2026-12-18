@@ -9,6 +9,7 @@ import type {
 import { richLessonDocumentSchema } from "@rozenblum/shared";
 import { badRequest, conflict, forbidden, notFound } from "../lib/http.js";
 import { isCourseExpired } from "../lib/course-expiry.js";
+import { onDemandCourseCreationEnabled } from "../lib/access-capabilities.js";
 import { publishChatAccessChanged } from "../lib/chat-events.js";
 import { nowIso } from "../lib/utils.js";
 import { getRepositories } from "../repositories/index.js";
@@ -158,7 +159,6 @@ export async function updateCourse(
   const course = await loadManagedCourse(courseId, user);
   assertExpectedRevision(course, options.expectedRevision);
   if (course.lifecycle === "on-demand") {
-    if (process.env.NODE_ENV === "production" || process.env.ROZENBLUM_ACCESS_PERIODS_EXPERIMENT !== "1") throw forbidden("Curso experimental no disponible.");
     if (patch.expiresOn !== undefined || patch.accessDays !== undefined) throw badRequest("El curso on-demand no admite vencimiento global.");
   } else if (patch.accessDurationMonths !== undefined) {
     throw badRequest("La duración en meses solo se puede configurar en cursos on-demand.");
@@ -619,8 +619,8 @@ export async function createEmptyCourseForAdmin(
   actor: StoredUser,
 ): Promise<CourseDTO> {
   const repos = getRepositories();
-  if (input.lifecycle === "on-demand" && (process.env.NODE_ENV === "production" || process.env.ROZENBLUM_ACCESS_PERIODS_EXPERIMENT !== "1")) {
-    throw forbidden("Curso experimental no disponible.");
+  if (input.lifecycle === "on-demand" && !onDemandCourseCreationEnabled()) {
+    throw forbidden("La creación de cursos on-demand está deshabilitada.");
   }
   if (requestId) {
     const existing = await repos.courses.findByRequestId(requestId);

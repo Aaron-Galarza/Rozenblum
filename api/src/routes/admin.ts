@@ -40,7 +40,7 @@ import {
 } from "../services/home-admin.js";
 import { assertManagedImageUrl } from "../services/media.js";
 import { getAdminReconciliation, listAdminReconciliations } from "../services/admin-reconciliation.js";
-import { periodExperimentEnabled } from "../services/admin-enrollment-access.js";
+import { accessCapabilities } from "../lib/access-capabilities.js";
 import type { OrderStatus } from "@rozenblum/shared";
 import {
   asyncRoute,
@@ -63,12 +63,7 @@ function requestReason(req: ApiRequest): string | undefined {
 
 adminRouter.use(requireAuth, requireRole("admin"));
 
-function requireReconciliationCapability() {
-  if (!periodExperimentEnabled()) throw notFound("La consulta de conciliaciones no está habilitada.");
-}
-
 adminRouter.get("/reconciliations", noStore, asyncRoute(async (req, res) => {
-  requireReconciliationCapability();
   const issueParam = req.query.issue;
   const issue = issueParam === "active_access" || issueParam === "legacy_access_review" ? issueParam : undefined;
   if (issueParam !== undefined && issue === undefined) throw badRequest("El filtro de incidencia no es válido.");
@@ -82,7 +77,6 @@ adminRouter.get("/reconciliations", noStore, asyncRoute(async (req, res) => {
 }));
 
 adminRouter.get("/reconciliations/:reference", noStore, asyncRoute(async (req, res) => {
-  requireReconciliationCapability();
   const detail = await getAdminReconciliation(req.params.reference);
   if (!detail) throw notFound("Incidencia de conciliación no encontrada.");
   sendData(res, detail);
@@ -97,7 +91,7 @@ adminRouter.get(
     res.setHeader("X-Total-Courses", String(totals.cursos));
     res.setHeader("X-Total-Orders", String(totals.orders));
     res.setHeader("X-Total-Enrollments", String(totals.inscripciones));
-    sendData(res, { ...overview, capabilities: { onDemandCourses: process.env.NODE_ENV !== "production" && process.env.ROZENBLUM_ACCESS_PERIODS_EXPERIMENT === "1" } });
+    sendData(res, { ...overview, capabilities: accessCapabilities() });
   }),
 );
 

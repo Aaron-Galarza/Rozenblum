@@ -35,9 +35,6 @@ function allowedTransition(previous: OrderStatus, next: OrderStatus, source: Tra
 
 async function activateEnrollment(order: StoredOrder, approvedAt?: string): Promise<StoredOrder["fulfillmentIssue"]> {
   const repos = getRepositories();
-  if (order.accessDurationMonths !== undefined && (process.env.NODE_ENV === "production" || process.env.ROZENBLUM_ACCESS_PERIODS_EXPERIMENT !== "1")) {
-    return "legacy_access_review";
-  }
   const course = await repos.courses.findById(order.courseId);
   const approvedTime = approvedAt && Number.isFinite(Date.parse(approvedAt))
     ? Date.parse(approvedAt) : businessNow();

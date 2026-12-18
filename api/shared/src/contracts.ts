@@ -482,7 +482,13 @@ export const contactSchema = z.object({
 export type ContactInput = z.infer<typeof contactSchema>;
 
 export type AdminOverviewDTO = {
-  capabilities?: { onDemandCourses: boolean };
+  capabilities?: {
+    periodRightsRecognition: true;
+    onDemandCourseManagement: true;
+    onDemandCourseCreation: boolean;
+    onDemandSales: boolean;
+    paymentReconciliations: true;
+  };
   dashboard: AdminDashboardDTO;
   alumnos: AdminAlumnoDTO[];
   profesores: AdminProfesorDTO[];

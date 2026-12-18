@@ -24,9 +24,8 @@ const LATEST_MESSAGE_PAGE: Pagination = { limit: 500, offset: 0 };
 
 /** Checks the enrolled student's entitlement without treating staff as a student. */
 export async function authorizeChatEnrollment(course: StoredCourse, enrollment: StoredEnrollment, student?: StoredUser): Promise<void> {
-  const enabled = process.env.NODE_ENV !== "production" && process.env.ROZENBLUM_ACCESS_PERIODS_EXPERIMENT === "1";
   let effective = enrollment;
-  if (enabled && enrollment.accessModel !== undefined) {
+  if (enrollment.accessModel !== undefined) {
     const owner = student ?? await getRepositories().users.findByEmail(enrollment.studentEmail);
     if (!owner) throw forbidden("La cuenta del alumno no está disponible.");
     effective = await authorizeStudentAccess(owner, course, enrollment);

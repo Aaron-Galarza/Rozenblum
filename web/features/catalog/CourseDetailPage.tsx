@@ -19,6 +19,7 @@ export default function CourseDetailPage({ slug }: { slug: string }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [checkoutOpen, setCheckoutOpen] = useState(false);
+  const [salesEnabled, setSalesEnabled] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -35,6 +36,7 @@ export default function CourseDetailPage({ slug }: { slug: string }) {
   }, [slug]);
 
   useEffect(() => {
+    void apiFetch<{ onDemandSales: boolean }>("/api/capabilities").then((capabilities) => setSalesEnabled(capabilities.onDemandSales)).catch(() => setSalesEnabled(false));
     if (new URLSearchParams(window.location.search).get("renovar") === "1") setCheckoutOpen(true);
     void load();
   }, [load]);
@@ -71,6 +73,7 @@ export default function CourseDetailPage({ slug }: { slug: string }) {
           professor={professor}
           onBack={() => router.push("/catalogo")}
           onBuy={() => setCheckoutOpen(true)}
+          salesEnabled={course.lifecycle !== "on-demand" || salesEnabled}
         />
       ) : null}
 

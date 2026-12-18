@@ -5,6 +5,7 @@ import { businessNow } from "../lib/business-clock.js";
 import { getRepositories } from "../repositories/index.js";
 import type { StoredEnrollment, StoredUser } from "../types.js";
 import { authorizeStudentAccess } from "./student-access.js";
+import { onDemandSalesEnabled } from "../lib/access-capabilities.js";
 import {
   computeProgress,
   courseIndex,
@@ -60,9 +61,9 @@ export async function listStudentEnrollments(user: StoredUser): Promise<Enrollme
 
   const views = await Promise.all(enrollments.map(async (enrollment) => {
       const course = byId.get(enrollment.courseId);
-      const experimental = process.env.NODE_ENV !== "production" && process.env.ROZENBLUM_ACCESS_PERIODS_EXPERIMENT === "1" &&
-        !!course && (enrollment.accessModel === "period-v1" || (course.lifecycle === "on-demand" && !!enrollment.pendingPeriodOrderId));
-      if (experimental && course) {
+      const periodEnrollment = enrollment.accessModel === "period-v1" ||
+        (course?.lifecycle === "on-demand" && !!enrollment.pendingPeriodOrderId);
+      if (periodEnrollment && course) {
         const [period, order] = await Promise.all([
           repos.accessPeriods.latestForEnrollment(enrollment.id),
           repos.orders.findLatestByStudentAndCourse(enrollment.studentEmail, enrollment.courseId),
@@ -84,7 +85,7 @@ export async function listStudentEnrollments(user: StoredUser): Promise<Enrollme
         const review = order?.estado === "Pagado" && !!order.fulfillmentIssue;
         const state: NonNullable<EnrollmentDTO["individualAccess"]>["state"] = authorized ? "active" : archivedCourseIds.has(course.legacyId) ? "revoked" : review ? "review" : pending ? "pending" : expired ? "expired" : "revoked";
         const teacher = course.professorEmail ? await repos.users.findByEmail(course.professorEmail) : null;
-        const canRenew = !authorized && !review && enrollment.status !== "Revocado" && (expired || (pending && !!period && period.status === "active" && Date.parse(period.expiresAt) <= now)) &&
+        const canRenew = onDemandSalesEnabled() && !authorized && !review && enrollment.status !== "Revocado" && (expired || (pending && !!period && period.status === "active" && Date.parse(period.expiresAt) <= now)) &&
           !archivedCourseIds.has(course.legacyId) && course.status === "published" && isCourseEnrollmentOpen(course) && teacher?.role === "profesor" && teacher.status === "Activo";
         const dto = enrollmentToDTO(authorized ? effective : { ...enrollment, status: "Revocado" }, course);
         return { ...dto, ...(displayedPeriod ? { expiresAt: displayedPeriod.expiresAt } : {}), modules: authorized ? dto.modules : [],

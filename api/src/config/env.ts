@@ -14,6 +14,8 @@ const envSchema = z.object({
    * Express subnet/loopback expression.
    */
   TRUST_PROXY: z.string().trim().optional(),
+  ROZENBLUM_ON_DEMAND_COURSE_CREATION: z.enum(["true", "false"]).default("false"),
+  ROZENBLUM_ON_DEMAND_SALES: z.enum(["true", "false"]).default("false"),
   MERCADOPAGO_ACCESS_TOKEN: z.string().optional(),
   MERCADOPAGO_WEBHOOK_SECRET: z.string().optional(),
   MERCADOPAGO_NOTIFICATION_URL: z.union([z.string().url(), z.literal("")]).optional(),

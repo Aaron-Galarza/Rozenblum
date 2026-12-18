@@ -14,7 +14,8 @@ type CursosSectionProps = {
   cursos: AdminCursoDTO[];
   profesores: AdminProfesorDTO[];
   onCreate: (input: CourseFormInput, idempotencyKey?: string) => Promise<void>;
-  onDemandEnabled: boolean;
+  onDemandCourseCreationEnabled: boolean;
+  onDemandSalesEnabled: boolean;
   onLoadCourse: (id: number) => Promise<CourseDTO>;
   onUpdate: (curso: AdminCursoDTO, patch: CursoFormInput) => Promise<void>;
   onToggleStatus: (curso: AdminCursoDTO) => Promise<void>;
@@ -30,7 +31,7 @@ function newIdempotencyKey(): string {
 }
 type ModalState = { type: "ver" | "crear" | "editar"; item?: AdminCursoDTO } | null;
 
-export default function CursosSection({ cursos, profesores, onDemandEnabled, onCreate, onLoadCourse, onUpdate, onToggleStatus, onDelete, onLoadArchives }: CursosSectionProps) {
+export default function CursosSection({ cursos, profesores, onDemandCourseCreationEnabled, onDemandSalesEnabled, onCreate, onLoadCourse, onUpdate, onToggleStatus, onDelete, onLoadArchives }: CursosSectionProps) {
   const [modal, setModal] = React.useState<ModalState>(null);
   const [form, setForm] = React.useState(emptyCourseForm);
   const { busy, toast, showToast, run } = useAdminAction();
@@ -67,7 +68,7 @@ export default function CursosSection({ cursos, profesores, onDemandEnabled, onC
   const saveCurso = () => {
     let input: CourseFormInput;
     try {
-      if (form.lifecycle === "on-demand" && !onDemandEnabled) throw new Error("La modalidad on-demand no está disponible en este entorno.");
+      if (modal?.type === "crear" && form.lifecycle === "on-demand" && !onDemandCourseCreationEnabled) throw new Error("La creación de cursos on-demand está deshabilitada.");
       input = courseFormInput(form, profesores.filter((p) => p.estado === "Activo").map((p) => p.email),
         new Date(Date.now() - 3 * 60 * 60_000).toISOString().slice(0, 10));
     } catch (error) {
@@ -114,6 +115,7 @@ export default function CursosSection({ cursos, profesores, onDemandEnabled, onC
           + CREAR NUEVO CURSO
         </button>
       </div>
+      {!onDemandSalesEnabled && cursos.some((course) => course.lifecycle === "on-demand" && course.estado === "Publicado") && <p className="mb-5 rounded border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">Las nuevas compras y renovaciones están pausadas. Los cursos existentes y los derechos vigentes se conservan.</p>}
 
       <div className="mt-6">
         <button type="button" onClick={() => {
@@ -226,10 +228,9 @@ export default function CursosSection({ cursos, profesores, onDemandEnabled, onC
               <label htmlFor="course-lifecycle" className="text-xs font-medium tracking-wide uppercase" style={{ color: "rgba(23,59,108,0.6)" }}>Modalidad</label>
               <select id="course-lifecycle" value={form.lifecycle} disabled={modal.type === "editar"} onChange={(event) => setForm((previous) => ({ ...previous, lifecycle: event.target.value === "on-demand" ? "on-demand" : "legacy" }))} className="min-h-11 border px-3 py-2.5 text-sm disabled:opacity-70" style={{ color: "#173B6C", backgroundColor: "#FAF8F5" }}>
                 <option value="legacy">Curso tradicional</option>
-                {(onDemandEnabled || form.lifecycle === "on-demand") && <option value="on-demand">Curso on-demand</option>}
+                {(onDemandCourseCreationEnabled || form.lifecycle === "on-demand") && <option value="on-demand">Curso on-demand</option>}
               </select>
-              <p className="text-[11px]" style={{ color: "rgba(23,59,108,0.65)" }}>{modal.type === "editar" ? "No se admite convertir la modalidad de un curso existente." : !onDemandEnabled ? "La modalidad on-demand no está disponible en este entorno." : "La modalidad no se puede cambiar después de crear el curso."}</p>
-              {form.lifecycle === "on-demand" && !onDemandEnabled && <p role="alert" className="text-xs text-red-800">Este curso experimental no se puede editar mientras el experimento esté deshabilitado.</p>}
+              <p className="text-[11px]" style={{ color: "rgba(23,59,108,0.65)" }}>{modal.type === "editar" ? "No se admite convertir la modalidad de un curso existente." : !onDemandCourseCreationEnabled ? "La creación on-demand está deshabilitada; los cursos existentes siguen administrables." : "La modalidad no se puede cambiar después de crear el curso."}</p>
             </div>
             <div className="flex flex-col gap-1.5">
               <label htmlFor="course-profesor" className="text-xs font-medium tracking-wide uppercase" style={{ color: "rgba(23,59,108,0.6)" }}>Profesor asignado *</label>

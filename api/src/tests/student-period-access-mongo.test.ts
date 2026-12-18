@@ -67,7 +67,7 @@ test("student detail enforces explicitly marked periods against isolated MongoDB
     await OrderModel.updateOne({ id: "order-a-renewal" }, { $set: { fulfillmentIssue: "active_access" } });
     assert.equal((await get(a)).status, 403);
     delete process.env.ROZENBLUM_ACCESS_PERIODS_EXPERIMENT;
-    assert.equal((await get(a)).status, 200);
+    assert.equal((await get(a)).status, 403);
     assert.equal((await repos.courses.findById(course.legacyId))?.status, "published");
     for (const student of [a, b]) assert.deepEqual((await repos.enrollments.findById(student.enrollment.id))?.completedLessonIds, ["1.1"]);
   } finally {

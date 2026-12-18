@@ -3,7 +3,8 @@ import type {
   CheckoutResultDTO,
   OrderDTO,
 } from "@rozenblum/shared";
-import { ApiError, badRequest, conflict, notFound } from "../lib/http.js";
+import { ApiError, badRequest, conflict, forbidden, notFound } from "../lib/http.js";
+import { onDemandSalesEnabled } from "../lib/access-capabilities.js";
 import { courseEnrollmentClosesAt } from "../lib/course-expiry.js";
 import { businessNow } from "../lib/business-clock.js";
 import { logger } from "../lib/logger.js";
@@ -53,14 +54,16 @@ export async function checkout(
   input: CheckoutInput,
 ): Promise<CheckoutResultDTO> {
   const { course, account, existingEnrollment } = await resolveCheckoutParticipants(input);
+  if (course.lifecycle === "on-demand" && !onDemandSalesEnabled()) {
+    throw forbidden("Las ventas de este curso están temporalmente pausadas.");
+  }
   // The account is created only after Mercado Pago confirms the payment.
   const gateway = paymentGateway();
   if (!gateway) throw new ApiError(503, "PAYMENTS_NOT_CONFIGURED", "Mercado Pago no está disponible en este momento. Intentá más tarde.");
   if (course.priceCents <= 0) {
     throw badRequest("Este curso no tiene un importe válido para Mercado Pago.");
   }
-  const experimentalMonths = process.env.NODE_ENV !== "production" && process.env.ROZENBLUM_ACCESS_PERIODS_EXPERIMENT === "1"
-    ? course.accessDurationMonths : undefined;
+  const experimentalMonths = onDemandSalesEnabled() ? course.accessDurationMonths : undefined;
   if (experimentalMonths !== undefined && (!Number.isSafeInteger(experimentalMonths) || experimentalMonths < 1 || experimentalMonths > 120)) {
     throw badRequest("La duración de acceso del curso no es válida.");
   }

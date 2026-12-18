@@ -26,7 +26,7 @@ import {
   orderToDTO,
 } from "./mappers.js";
 import { canManageCourse, loadManagedCourse } from "./courses.js";
-import { adminEnrollmentAccess, loadAdminAccessBatch, periodExperimentEnabled, type EffectiveAdminAccess } from "./admin-enrollment-access.js";
+import { adminEnrollmentAccess, loadAdminAccessBatch, type EffectiveAdminAccess } from "./admin-enrollment-access.js";
 
 const DAY = 24 * 60 * 60 * 1000;
 const MONTHS = ["Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "Oct", "Nov", "Dic"];
@@ -337,34 +337,31 @@ export async function getAdminOverview(
   const byId = courseIndex(courses);
   const archivedCourseIds = new Set(archives.map((archive) => archive.courseId));
   const effectiveStates = new Map<string, EffectiveAdminAccess>();
-  let activeStudents = enrollmentMetrics.activeStudents;
-  if (periodExperimentEnabled()) {
-    const activeEmails = new Set<string>();
-    // Stream all rows: pagination and the number of historical periods must not
-    // change the distinct count. Legacy enrollment semantics remain unchanged.
-    const processBatch = async (items: StoredEnrollment[]) => {
-      const batch = await loadAdminAccessBatch(items, evaluationTime);
-      for (const enrollment of items) {
-        const course = byId.get(enrollment.courseId);
-        const archived = archivedCourseIds.has(enrollment.courseId);
-        const access = await adminEnrollmentAccess(enrollment, course, archived, evaluationTime, batch);
-        if (access) {
-          effectiveStates.set(enrollment.id, access.state);
-          if (access.state === "active") activeEmails.add(enrollment.studentEmail.toLowerCase());
-        } else if (enrollment.status === "Activo" && course && !archived && !isCourseExpired(course, evaluationTime) &&
-            (!enrollment.expiresAt || Date.parse(enrollment.expiresAt) > evaluationTime)) {
-          activeEmails.add(enrollment.studentEmail.toLowerCase());
-        }
+  const activeEmails = new Set<string>();
+  // Stream all rows: pagination and the number of historical periods must not
+  // change the distinct count. Legacy enrollment semantics remain unchanged.
+  const processBatch = async (items: StoredEnrollment[]) => {
+    const batch = await loadAdminAccessBatch(items, evaluationTime);
+    for (const enrollment of items) {
+      const course = byId.get(enrollment.courseId);
+      const archived = archivedCourseIds.has(enrollment.courseId);
+      const access = await adminEnrollmentAccess(enrollment, course, archived, evaluationTime, batch);
+      if (access) {
+        effectiveStates.set(enrollment.id, access.state);
+        if (access.state === "active") activeEmails.add(enrollment.studentEmail.toLowerCase());
+      } else if (enrollment.status === "Activo" && course && !archived && !isCourseExpired(course, evaluationTime) &&
+          (!enrollment.expiresAt || Date.parse(enrollment.expiresAt) > evaluationTime)) {
+        activeEmails.add(enrollment.studentEmail.toLowerCase());
       }
-    };
-    let batch: StoredEnrollment[] = [];
-    for await (const enrollment of repos.enrollments.iterateVisibleForAdmin()) {
-      batch.push(enrollment);
-      if (batch.length === 200) { await processBatch(batch); batch = []; }
     }
-    if (batch.length) await processBatch(batch);
-    activeStudents = activeEmails.size;
+  };
+  let batch: StoredEnrollment[] = [];
+  for await (const enrollment of repos.enrollments.iterateVisibleForAdmin()) {
+    batch.push(enrollment);
+    if (batch.length === 200) { await processBatch(batch); batch = []; }
   }
+  if (batch.length) await processBatch(batch);
+  const activeStudents = activeEmails.size;
 
   const ownEnrollments = await repos.enrollments.listByStudents(
     alumnoUsers.map((user) => user.email),
@@ -492,7 +489,7 @@ export async function listAdminEnrollments(
   ]);
   const byId = courseIndex(courses);
   const archived = new Set(archives.map((archive) => archive.courseId));
-  const batch = periodExperimentEnabled() ? await loadAdminAccessBatch(enrollments, evaluationTime) : undefined;
+  const batch = await loadAdminAccessBatch(enrollments, evaluationTime);
   const items = (await Promise.all(enrollments
     .map(async (enrollment) => {
       const course = byId.get(enrollment.courseId);

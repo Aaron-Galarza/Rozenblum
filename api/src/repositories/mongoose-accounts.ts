@@ -140,7 +140,7 @@ export function createMongooseAccountsRepositories() {
           { $lookup: { from: "courses", localField: "courseId", foreignField: "legacyId", as: "course" } },
           { $unwind: "$course" },
           { $match: { $or: [
-            ...(process.env.NODE_ENV !== "production" && process.env.ROZENBLUM_ACCESS_PERIODS_EXPERIMENT === "1" ? [{ "course.lifecycle": "on-demand" }] : []),
+            { "course.lifecycle": "on-demand" },
             { "course.lifecycle": { $ne: "on-demand" }, $or: [{ "course.expiresOn": { $exists: false } }, { "course.expiresOn": null }, { "course.expiresOn": { $gte: todayInBuenosAires() } }] },
           ] } },
           { $group: { _id: "$studentEmail" } },

@@ -8,7 +8,7 @@ export type StudentAccessLookup = {
   findOrder(id: string): Promise<StoredOrder | null>;
 };
 
-/** Returns an enrollment with the effective expiry, or rejects experimental access. */
+/** Always validates marked period-v1 entitlements, independent of sales settings. */
 export async function authorizeStudentAccess(
   user: StoredUser,
   course: StoredCourse,
@@ -16,8 +16,7 @@ export async function authorizeStudentAccess(
   evaluationTime = businessNow(),
   lookup?: StudentAccessLookup,
 ): Promise<StoredEnrollment> {
-  const enabled = process.env.NODE_ENV !== "production" && process.env.ROZENBLUM_ACCESS_PERIODS_EXPERIMENT === "1";
-  if (!enabled || enrollment.accessModel === undefined) return enrollment;
+  if (enrollment.accessModel === undefined) return enrollment;
   if (enrollment.accessModel !== "period-v1") throw forbidden("Tu inscripción necesita revisión.");
   if (user.role !== "alumno" || user.status !== "Activo" || user.email.toLowerCase() !== enrollment.studentEmail.toLowerCase() ||
       enrollment.courseId !== course.legacyId || enrollment.status === "Pendiente" || enrollment.status === "Revocado") {
