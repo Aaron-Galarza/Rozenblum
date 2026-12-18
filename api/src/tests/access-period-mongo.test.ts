@@ -24,7 +24,10 @@ test("isolated MongoDB creates one transactional period per approved order", asy
   const uri = process.env.ISOLATED_MONGO_URI;
   assert.equal(uri, "mongodb://127.0.0.1:27028/?replicaSet=rs0&directConnection=true", "Only the explicitly isolated local replica set may be used");
   await mongoose.connect(uri, { dbName: `rozenblum_period_test_${randomUUID().replaceAll("-", "")}` });
-  const server = await startTestServer();
+  let server = await startTestServer();
+  const previousNodeEnv = process.env.NODE_ENV;
+  const previousCreation = process.env.ROZENBLUM_ON_DEMAND_COURSE_CREATION;
+  const previousSales = process.env.ROZENBLUM_ON_DEMAND_SALES;
   const r2Client = new S3Client({ region: "auto", endpoint: "https://0123456789abcdef0123456789abcdef.r2.cloudflarestorage.com",
     credentials: { accessKeyId: "test-key", secretAccessKey: "test-secret" }, forcePathStyle: true });
   setR2ClientForTests(r2Client);
@@ -109,8 +112,8 @@ test("isolated MongoDB creates one transactional period per approved order", asy
       return socket;
     };
     assert.equal((await sendChat(chatPath(purchaseEnrollment.id), tokenA, "Mensaje histórico A")).status, 201);
-    const socketA = await subscribe(tokenA, chatPath(purchaseEnrollment.id));
-    const socketB = await subscribe(tokenB, chatPath(enrollmentB!.id));
+    let socketA = await subscribe(tokenA, chatPath(purchaseEnrollment.id));
+    let socketB = await subscribe(tokenB, chatPath(enrollmentB!.id));
     const bNotification = once(socketB, "message");
     assert.equal((await sendChat(chatPath(enrollmentB!.id), tokenB, "Mensaje en vivo B")).status, 201);
     assert.equal(JSON.parse(String((await bNotification)[0])).message.text, "Mensaje en vivo B");
@@ -118,6 +121,28 @@ test("isolated MongoDB creates one transactional period per approved order", asy
     const replyB = once(socketB, "message");
     assert.equal((await sendChat(teacherPathB, tokenTeacher, "Respuesta docente B")).status, 201);
     assert.equal(JSON.parse(String((await replyB)[0])).message.text, "Respuesta docente B");
+    // Rights-bearing HTTP, R2 and chat paths stay authorized under the local
+    // production-equivalent configuration while commercial capabilities are off.
+    process.env.NODE_ENV = "production";
+    process.env.ROZENBLUM_ON_DEMAND_COURSE_CREATION = "false";
+    process.env.ROZENBLUM_ON_DEMAND_SALES = "false";
+    await server.close();
+    server = await startTestServer();
+    socketA = await subscribe(tokenA, chatPath(purchaseEnrollment.id));
+    socketB = await subscribe(tokenB, chatPath(enrollmentB!.id));
+    assert.equal((await view(enrollmentB!.id, tokenB)).status, 200);
+    assert.equal((await material(tokenB)).status, 200);
+    const rollbackNotice = once(socketB, "message");
+    assert.equal((await sendChat(chatPath(enrollmentB!.id), tokenB, "Chat remains available after rollback")).status, 201);
+    assert.equal(JSON.parse(String((await rollbackNotice)[0])).message.text, "Chat remains available after rollback");
+    const orderCountBeforePauseCheckout = await OrderModel.countDocuments({ courseId: course.legacyId });
+    assert.equal((await api(server.baseUrl, "/api/checkout", { method: "POST", body: JSON.stringify({ courseSlug: course.slug,
+      nombre: "Paused sale", email: "paused@example.test", dni: "33123481" }) })).status, 403);
+    assert.equal(await OrderModel.countDocuments({ courseId: course.legacyId }), orderCountBeforePauseCheckout);
+    assert.equal((await api(server.baseUrl, "/api/admin/reconciliations", { token: adminLogin.body.data.token })).status, 200);
+    if (previousNodeEnv === undefined) delete process.env.NODE_ENV; else process.env.NODE_ENV = previousNodeEnv;
+    if (previousCreation === undefined) delete process.env.ROZENBLUM_ON_DEMAND_COURSE_CREATION; else process.env.ROZENBLUM_ON_DEMAND_COURSE_CREATION = previousCreation;
+    if (previousSales === undefined) delete process.env.ROZENBLUM_ON_DEMAND_SALES; else process.env.ROZENBLUM_ON_DEMAND_SALES = previousSales;
     const failedPurchase = await checkout({ courseSlug: course.slug, nombre: "Failure", email: "failure@example.test", dni: "33123458" });
     const originalCreate = repos.accessPeriods.create.bind(repos.accessPeriods);
     repos.accessPeriods.create = async () => { throw new Error("injected first period failure"); };
@@ -382,7 +407,7 @@ test("isolated MongoDB creates one transactional period per approved order", asy
     assert.equal((await api(server.baseUrl, "/api/admin/reconciliations", { token: tokenTeacher })).status, 403);
     const originalNodeEnv = process.env.NODE_ENV;
     process.env.NODE_ENV = "production";
-    try { assert.equal((await api(server.baseUrl, "/api/admin/reconciliations", { token: adminLogin.body.data.token })).status, 404); }
+    try { assert.equal((await api(server.baseUrl, "/api/admin/reconciliations", { token: adminLogin.body.data.token })).status, 200); }
     finally { if (originalNodeEnv === undefined) delete process.env.NODE_ENV; else process.env.NODE_ENV = originalNodeEnv; }
     const noPeriodBefore = await reconList(`&issue=active_access&status=Pagado`);
     assert.equal(noPeriodBefore.status, 200);
@@ -450,6 +475,9 @@ test("isolated MongoDB creates one transactional period per approved order", asy
     assert.equal((await repos.orders.findByReference("rollback"))?.estado, "Pendiente");
     assert.equal(await AccessPeriodModel.countDocuments({ orderId: "rollback" }), 0);
   } finally {
+    if (previousNodeEnv === undefined) delete process.env.NODE_ENV; else process.env.NODE_ENV = previousNodeEnv;
+    if (previousCreation === undefined) delete process.env.ROZENBLUM_ON_DEMAND_COURSE_CREATION; else process.env.ROZENBLUM_ON_DEMAND_COURSE_CREATION = previousCreation;
+    if (previousSales === undefined) delete process.env.ROZENBLUM_ON_DEMAND_SALES; else process.env.ROZENBLUM_ON_DEMAND_SALES = previousSales;
     delete process.env.ROZENBLUM_ACCESS_PERIODS_EXPERIMENT;
     setPaymentGatewayForTests(null);
     setR2ClientForTests(undefined);

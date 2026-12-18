@@ -39,6 +39,8 @@ test("controlled business time preserves independent periods and previously arch
       return result.body.data.token;
     };
     const admin = await login("admin@clock.test", "admin-password");
+    process.env.ROZENBLUM_ON_DEMAND_COURSE_CREATION = "false";
+    process.env.ROZENBLUM_ON_DEMAND_SALES = "false";
     delete process.env.ROZENBLUM_ACCESS_PERIODS_EXPERIMENT;
     const disabled = await api<{ data: { capabilities: { onDemandCourseCreation: boolean; onDemandSales: boolean; paymentReconciliations: boolean } } }>(server.baseUrl, "/api/admin/overview", { token: admin });
     assert.equal(disabled.body.data.capabilities.onDemandCourseCreation, false);
@@ -53,6 +55,8 @@ test("controlled business time preserves independent periods and previously arch
     } finally {
       process.env.NODE_ENV = "test";
     }
+    process.env.ROZENBLUM_ON_DEMAND_COURSE_CREATION = "true";
+    process.env.ROZENBLUM_ON_DEMAND_SALES = "true";
     const created = await api<{ data: { id: number } }>(server.baseUrl, "/api/admin/courses", { method: "POST", token: admin,
       body: JSON.stringify({ title: "Curso reloj", description: "Curso de prueba", priceCents: 10000, duration: "Online", level: "Inicial",
         professorEmail: "teacher@clock.test", lifecycle: "on-demand", accessDurationMonths: 3,
@@ -106,7 +110,7 @@ test("controlled business time preserves independent periods and previously arch
     assert.ok(pendingOrder?.externalReference);
     const pendingPreference = preferences.get(pendingOrder.externalReference);
     assert.ok(pendingPreference);
-    payments.set("pending-approved", { id: "pending-approved", externalReference: pendingOrder.externalReference,
+    payments.set("105", { id: "105", externalReference: pendingOrder.externalReference,
       status: "approved", statusDetail: "accredited", amountCents: pendingPreference.priceCents, currency: "ARS", approvedAt: new Date(now).toISOString() });
     process.env.ROZENBLUM_ON_DEMAND_COURSE_CREATION = "false";
     process.env.ROZENBLUM_ON_DEMAND_SALES = "false";
@@ -115,8 +119,13 @@ test("controlled business time preserves independent periods and previously arch
     server = await startTestServer();
     assert.equal((await api(server.baseUrl, "/api/checkout", { method: "POST", body: JSON.stringify({ courseSlug: course.slug,
       nombre: "Nuevo alumno", email: "new@clock.test", dni: "33123461" }) })).status, 403);
-    assert.equal((await api(server.baseUrl, `/api/orders/${pendingOrder.id}/reconcile`, { method: "POST",
-      body: JSON.stringify({ email: "pending@clock.test", paymentId: "pending-approved" }) })).status, 200);
+    const blockedCreation = await api(server.baseUrl, "/api/admin/courses", { method: "POST", token: admin,
+      body: JSON.stringify({ title: "Curso no permitido", description: "No debe crearse", priceCents: 10000, duration: "Online", level: "Inicial",
+        professorEmail: "teacher@clock.test", lifecycle: "on-demand", accessDurationMonths: 3 }) });
+    assert.equal(blockedCreation.status, 403);
+    const pendingConfirmation = await api(server.baseUrl, `/api/orders/${pendingOrder.id}/reconcile`, { method: "POST",
+      body: JSON.stringify({ email: "pending@clock.test", paymentId: "105" }) });
+    assert.equal(pendingConfirmation.status, 200, JSON.stringify(pendingConfirmation.body));
     const pendingEnrollment = await repos.enrollments.findByStudentAndCourse("pending@clock.test", course.legacyId);
     assert.ok(pendingEnrollment);
     const pendingPeriod = await repos.accessPeriods.findByOrder(pendingOrder.id);
@@ -124,6 +133,15 @@ test("controlled business time preserves independent periods and previously arch
     const stillEnabled = await api<{ data: EnrollmentDTO[] }>(server.baseUrl, "/api/student/enrollments", { token: await login("a@clock.test", "33123456") });
     assert.equal(stillEnabled.body.data[0]?.individualAccess?.state, "active");
     assert.equal((await api(server.baseUrl, "/api/admin/reconciliations", { token: admin })).status, 200);
+    payments.set("105", { id: "105", externalReference: pendingOrder.externalReference, status: "refunded", statusDetail: "refunded",
+      amountCents: pendingPreference.priceCents, currency: "ARS" });
+    const refundResponse = await api(server.baseUrl, `/api/orders/${pendingOrder.id}/reconcile`, { method: "POST",
+      body: JSON.stringify({ email: "pending@clock.test", paymentId: "105" }) });
+    assert.equal(refundResponse.status, 200, JSON.stringify(refundResponse.body));
+    assert.equal((await repos.accessPeriods.findByOrder(pendingOrder.id))?.status, "refunded");
+    assert.equal((await repos.accessPeriods.findByOrder(a.order.id))?.status, "active");
+    const pendingToken = await login("pending@clock.test", "33123460");
+    assert.equal((await api(server.baseUrl, `/api/student/enrollments/${pendingEnrollment.id}`, { token: pendingToken })).status, 403);
     process.env.NODE_ENV = "test";
     process.env.ROZENBLUM_ON_DEMAND_COURSE_CREATION = "true";
     process.env.ROZENBLUM_ON_DEMAND_SALES = "true";
@@ -203,7 +221,7 @@ test("controlled business time preserves independent periods and previously arch
     assert.equal(initialMetrics.rows.find((item) => item.id === enrollmentA.id)?.effectiveAccess, "expired");
     assert.equal(initialMetrics.rows.find((item) => item.id === enrollmentB.id)?.effectiveAccess, "active");
     assert.equal(initialMetrics.rows.find((item) => item.id === oldEnrollment.id)?.effectiveAccess, "revoked");
-    assert.equal(initialMetrics.overview.cursos.find((item) => item.id === course.legacyId)?.alumnos, 2);
+    assert.equal(initialMetrics.overview.cursos.find((item) => item.id === course.legacyId)?.alumnos, 3);
     assert.equal((await api(server.baseUrl, `/api/admin/courses/${course.legacyId}`, { method: "PATCH", token: admin, body: JSON.stringify({ status: "draft" }) })).status, 200);
     assert.equal((await list(tokenA))[0]?.individualAccess?.state, "expired");
     assert.equal((await list(tokenA))[0]?.individualAccess?.canRenew, false);
@@ -230,7 +248,7 @@ test("controlled business time preserves independent periods and previously arch
     assert.equal((await list(tokenA))[0]?.progress, 100);
     const renewedMetrics = await metricSnapshot();
     assert.equal(renewedMetrics.overview.dashboard.alumnosActivos, 2);
-    assert.equal(renewedMetrics.overview.cursos.find((item) => item.id === course.legacyId)?.alumnos, 2);
+    assert.equal(renewedMetrics.overview.cursos.find((item) => item.id === course.legacyId)?.alumnos, 3);
     assert.equal(renewedMetrics.rows.filter((item) => item.id === enrollmentA.id).length, 1);
     assert.equal(renewedMetrics.rows.find((item) => item.id === enrollmentA.id)?.effectiveAccess, "active");
     assert.deepEqual((await repos.enrollments.findById(enrollmentA.id))?.completedLessonIds, ["lesson-1"]);

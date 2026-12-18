@@ -18,7 +18,9 @@ import { api, startTestServer } from "./helpers.js";
 // Explicit opt-in only. Every run uses a fresh database and removes it in finally.
 test("Atlas persists auth, revocation and enrollment ownership", async () => {
   assert.equal(env.NODE_ENV, "development", "test:atlas solo se ejecuta en desarrollo.");
-  assert.ok(env.MONGODB_URI, "test:atlas requiere MONGODB_URI.");
+  const isolatedUri = process.env.ISOLATED_MONGO_URI;
+  assert.equal(isolatedUri, "mongodb://127.0.0.1:27028/?replicaSet=rs0&directConnection=true",
+    "test:atlas solo puede escribir en el replica set local explícitamente aislado.");
   const databaseName = `rozenblum_codex_test_${randomBytes(8).toString("hex")}`;
   let server: Awaited<ReturnType<typeof startTestServer>> | undefined;
 
@@ -29,7 +31,7 @@ test("Atlas persists auth, revocation and enrollment ownership", async () => {
       },
       async getPayment() { throw new Error("No se consulta el proveedor en esta prueba."); },
     });
-    await mongoose.connect(env.MONGODB_URI, {
+    await mongoose.connect(isolatedUri, {
       dbName: databaseName,
       serverSelectionTimeoutMS: 10_000,
     });
@@ -114,7 +116,7 @@ test("Atlas persists auth, revocation and enrollment ownership", async () => {
     const createdCourse = await api<{ data: { id: number; slug: string } }>(server.baseUrl, "/api/admin/courses", {
       method: "POST", token: adminLogin.body.data.token, body: JSON.stringify(courseInput),
     });
-    assert.equal(createdCourse.status, 201);
+    assert.equal(createdCourse.status, 201, JSON.stringify(createdCourse.body));
     const courseId = createdCourse.body.data.id;
     assert.equal((await api(server.baseUrl, `/api/courses/${createdCourse.body.data.slug}`)).status, 404);
     assert.equal((await api<{ data: unknown[] }>(server.baseUrl, "/api/courses")).body.data.length, 0);
