@@ -17,6 +17,7 @@ import { hashPassword } from "../lib/password.js";
 import { publishChatChanged } from "../lib/chat-events.js";
 import { archiveDueCourses } from "../services/course-archive.js";
 import { createToken } from "../lib/token.js";
+import { setBusinessClockForTests } from "../lib/business-clock.js";
 import type { EnrollmentDTO } from "@rozenblum/shared";
 
 test("isolated MongoDB creates one transactional period per approved order", async () => {
@@ -308,7 +309,11 @@ test("isolated MongoDB creates one transactional period per approved order", asy
     const findOrder = repos.orders.findByReference.bind(repos.orders);
     const arrived = new Set<string>();
     let release!: () => void;
-    const barrier = new Promise<void>((resolve) => { release = resolve; });
+    let barrierTimer!: ReturnType<typeof setTimeout>;
+    const barrier = new Promise<void>((resolve, reject) => {
+      release = resolve;
+      barrierTimer = setTimeout(() => reject(new Error("Concurrent transaction barrier was not reached by both requests")), 10_000);
+    });
     repos.orders.findByReference = async (reference) => {
       const order = await findOrder(reference);
       if ((reference === "race-a" || reference === "race-b") && !arrived.has(reference)) {
@@ -318,8 +323,13 @@ test("isolated MongoDB creates one transactional period per approved order", asy
       }
       return order;
     };
-    await Promise.all([transition("race-a", "Pagado", "race-event-a"), transition("race-b", "Pagado", "race-event-b")]);
-    repos.orders.findByReference = findOrder;
+    try {
+      await Promise.all([transition("race-a", "Pagado", "race-event-a"), transition("race-b", "Pagado", "race-event-b")]);
+    } finally {
+      clearTimeout(barrierTimer);
+      release();
+      repos.orders.findByReference = findOrder;
+    }
     const raceOrders = await Promise.all([findOrder("race-a"), findOrder("race-b")]);
     assert.ok(raceOrders.every((item) => item?.estado === "Pagado" && item.paymentId));
     const unresolved = raceOrders.find((item) => item?.fulfillmentIssue === "active_access");
@@ -339,6 +349,22 @@ test("isolated MongoDB creates one transactional period per approved order", asy
     assert.equal((await findOrder(unresolved.id))?.fulfillmentIssue, "active_access");
     assert.equal(await AccessPeriodModel.countDocuments({ orderId: { $in: ["race-a", "race-b"] } }), 1);
     assert.deepEqual((await repos.enrollments.findById(enrollment.id))?.completedLessonIds, ["1.1"]);
+    // The paid losing order granted no period. After the winning right expires,
+    // it must not turn into access merely because the payment remains approved.
+    setBusinessClockForTests(() => Date.now() + 2 * 366 * 86_400_000);
+    try {
+      assert.equal((await api(server.baseUrl, `/api/student/enrollments/${enrollment.id}`, { token: raceToken })).status, 403);
+      const noRightRows = await api<{ data: EnrollmentDTO[] }>(server.baseUrl, "/api/admin/enrollments", { token: adminLogin.body.data.token });
+      assert.notEqual(noRightRows.body.data.find((item) => item.id === enrollment.id)?.effectiveAccess, "active");
+      const withoutRight = await api<{ data: { dashboard: { alumnosActivos: number } } }>(server.baseUrl, "/api/admin/overview", { token: adminLogin.body.data.token });
+      // Only the deliberately unmigrated legacy entitlement remains active.
+      assert.equal(withoutRight.body.data.dashboard.alumnosActivos, 1);
+      assert.equal((await findOrder(unresolved.id))?.estado, "Pagado");
+      assert.equal((await findOrder(unresolved.id))?.fulfillmentIssue, "active_access");
+      assert.equal(await AccessPeriodModel.countDocuments({ orderId: unresolved.id }), 0);
+    } finally {
+      setBusinessClockForTests();
+    }
     await financial(unresolved.id, "Reembolsado", "refund-no-period", `payment-${unresolved.id}`);
     assert.equal((await findOrder(unresolved.id))?.estado, "Reembolsado");
     assert.equal((await repos.enrollments.findById(enrollment.id))?.status, "Activo");
