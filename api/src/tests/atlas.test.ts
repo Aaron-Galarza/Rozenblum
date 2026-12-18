@@ -419,7 +419,12 @@ test("Atlas persists auth, revocation and enrollment ownership", async () => {
         body: JSON.stringify({ text: "Aviso Atlas en vivo" }),
       });
       assert.equal(liveMessage.status, 201);
-      assert.equal(JSON.parse(String((await teacherNotice)[0])).type, "refresh");
+      const delivered = JSON.parse(String((await teacherNotice)[0]));
+      assert.equal(delivered.type, "message");
+      assert.equal(delivered.message.text, "Aviso Atlas en vivo");
+      assert.equal(delivered.message.authorRole, "alumno");
+      assert.equal(delivered.message.authorName, "Atlas Buyer");
+      assert.equal(delivered.message.from, "prof"); // Other participant from the teacher's perspective.
       const refreshed = await api<{ data: { text: string; authorRole: string; authorName: string }[] }>(
         server.baseUrl, teacherChatPath, { token: teacherLogin.body.data.token });
       assert.ok(refreshed.body.data.some((message) => message.text === "Aviso Atlas en vivo" &&
