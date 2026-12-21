@@ -2,6 +2,7 @@ import type { HomeContentDTO, OrderStatus, Role } from "@rozenblum/shared";
 import type { Pagination } from "../lib/pagination.js";
 import type {
   CourseInput,
+  StoredAccessPeriod,
   PublicCourseRecord,
   StoredAdminEvent,
   StoredContact,
@@ -43,6 +44,7 @@ export type CourseStatusCounts = { published: number; draft: number };
 
 export interface UserRepository {
   findByEmail(email: string): Promise<StoredUser | null>;
+  findByEmails(emails: string[]): Promise<StoredUser[]>;
   findById(id: string): Promise<StoredUser | null>;
   findProfessorImagesByIds(ids: string[]): Promise<{ id: string; img?: string }[]>;
   list(role?: Role, page?: Pagination): Promise<StoredUser[]>;
@@ -103,6 +105,7 @@ export interface CourseRepository {
         | "temario"
         | "everPublished"
         | "accessDays"
+        | "accessDurationMonths"
         | "expiresOn"
       >
     >,
@@ -152,6 +155,8 @@ export interface EnrollmentRepository {
   listByCourseIds(courseIds: number[]): Promise<StoredEnrollment[]>;
   findById(id: string): Promise<StoredEnrollment | null>;
   findByStudentAndCourse(email: string, courseId: number): Promise<StoredEnrollment | null>;
+  /** A real write serializes experimental activations of this enrollment. */
+  claimActivation(id: string): Promise<void>;
   create(input: {
     studentEmail: string;
     studentName: string;
@@ -159,7 +164,9 @@ export interface EnrollmentRepository {
     status: StoredEnrollment["status"];
     completedLessonIds?: string[];
     expiresAt?: string;
+    pendingPeriodOrderId?: string;
   }): Promise<StoredEnrollment>;
+  markPeriodModel(id: string, orderId: string): Promise<boolean>;
   /** Atomically adds or removes one lesson, so retries never duplicate history. */
   updateCompletedLesson(
     id: string,
@@ -171,12 +178,16 @@ export interface EnrollmentRepository {
 }
 
 export interface OrderRepository {
+  /** Load IDs and colliding external references for access checks. */
+  findByIds(ids: string[]): Promise<StoredOrder[]>;
   /** Marks abandoned preferences when their course is archived. */
   closePendingByCourse(courseId: number): Promise<number>;
   /** Expires unpaid Mercado Pago orders whose preference deadline passed. */
   expireDue(now: string): Promise<number>;
   list(page?: Pagination): Promise<StoredOrder[]>;
   listVisibleForAdmin(page?: Pagination): Promise<StoredOrder[]>;
+  listReconciliation(page: Pagination, issue?: StoredOrder["fulfillmentIssue"], status?: OrderStatus): Promise<StoredOrder[]>;
+  countReconciliation(issue?: StoredOrder["fulfillmentIssue"], status?: OrderStatus): Promise<number>;
   countVisibleForAdmin(): Promise<number>;
   /** Streams all visible records for an administrator export. */
   iterateVisibleForAdmin(): AsyncIterable<StoredOrder>;
@@ -249,6 +260,7 @@ export type Repositories = {
   courseArchives: CourseArchiveRepository;
   enrollments: EnrollmentRepository;
   orders: OrderRepository;
+  accessPeriods: { create(period: StoredAccessPeriod): Promise<StoredAccessPeriod>; findByOrder(orderId: string): Promise<StoredAccessPeriod | null>; listForEnrollments(ids: string[]): Promise<StoredAccessPeriod[]>; latestForEnrollment(enrollmentId: string): Promise<StoredAccessPeriod | null>; activeForEnrollment(enrollmentId: string, now: string): Promise<StoredAccessPeriod | null>; setStatus(orderId: string, status: StoredAccessPeriod["status"]): Promise<void> };
   paymentEvents: PaymentEventRepository;
   conversations: ConversationRepository;
   contacts: ContactRepository;

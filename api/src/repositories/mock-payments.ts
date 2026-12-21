@@ -14,6 +14,10 @@ function isVisibleForAdmin(order: { estado: OrderStatus; paymentProvider?: strin
 
 export function createMockPaymentsRepositories(db: Memory) {
   const orders: OrderRepository = {
+    async findByIds(ids) {
+      const wanted = new Set(ids);
+      return db.orders.filter((item) => wanted.has(item.id) || wanted.has(item.externalReference)).map(clone);
+    },
     async expireDue(now) {
       let count = 0;
       for (const order of db.orders) {
@@ -45,6 +49,17 @@ export function createMockPaymentsRepositories(db: Memory) {
       const items = db.orders.filter(isVisibleForAdmin)
         .sort((a, b) => b.createdAt.localeCompare(a.createdAt)).map(clone);
       return page ? items.slice(page.offset, page.offset + page.limit) : items;
+    },
+    async listReconciliation(page, issue, status) {
+      const rows = db.orders.filter((order) => (issue ? order.fulfillmentIssue === issue :
+        order.fulfillmentIssue === "active_access" || order.fulfillmentIssue === "legacy_access_review") &&
+        (!status || order.estado === status)).sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id));
+      return rows.slice(page.offset, page.offset + page.limit).map(clone);
+    },
+    async countReconciliation(issue, status) {
+      return db.orders.filter((order) => (issue ? order.fulfillmentIssue === issue :
+        order.fulfillmentIssue === "active_access" || order.fulfillmentIssue === "legacy_access_review") &&
+        (!status || order.estado === status)).length;
     },
     async countVisibleForAdmin() {
       return db.orders.filter(isVisibleForAdmin).length;

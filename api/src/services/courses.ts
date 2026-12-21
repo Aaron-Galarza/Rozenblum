@@ -9,6 +9,7 @@ import type {
 import { richLessonDocumentSchema } from "@rozenblum/shared";
 import { badRequest, conflict, forbidden, notFound } from "../lib/http.js";
 import { isCourseExpired } from "../lib/course-expiry.js";
+import { onDemandCourseCreationEnabled } from "../lib/access-capabilities.js";
 import { publishChatAccessChanged } from "../lib/chat-events.js";
 import { nowIso } from "../lib/utils.js";
 import { getRepositories } from "../repositories/index.js";
@@ -99,7 +100,7 @@ export async function getPublishedCourseDetail(slug: string): Promise<CourseDeta
 }
 
 async function buildPublishedCourseDetail(course: StoredCourse | null): Promise<CourseDetailDTO> {
-  if (!course || course.status !== "published" || isCourseExpired(course)) {
+  if (!course || course.status !== "published" || isCourseExpired(course) || await getRepositories().courseArchives.findByCourseId(course.legacyId)) {
     throw notFound("Curso no encontrado.");
   }
 
@@ -157,6 +158,11 @@ export async function updateCourse(
   const repos = getRepositories();
   const course = await loadManagedCourse(courseId, user);
   assertExpectedRevision(course, options.expectedRevision);
+  if (course.lifecycle === "on-demand") {
+    if (patch.expiresOn !== undefined || patch.accessDays !== undefined) throw badRequest("El curso on-demand no admite vencimiento global.");
+  } else if (patch.accessDurationMonths !== undefined) {
+    throw badRequest("La duración en meses solo se puede configurar en cursos on-demand.");
+  }
   if (patch.img) assertManagedImageUrl(patch.img, "courses");
   if (patch.professorEmail && user.role !== "admin") {
     throw forbidden("Solo un administrador puede asignar profesores.");
@@ -172,7 +178,10 @@ export async function updateCourse(
   if (patch.status === "published" && !(patch.img ?? course.img)) {
     throw badRequest("Seleccioná una imagen del curso antes de publicarlo.");
   }
-  if (patch.status === "published" &&
+  if (patch.status === "published" && course.lifecycle === "on-demand" && !(patch.accessDurationMonths ?? course.accessDurationMonths)) {
+    throw badRequest("Asigná una duración de acceso en meses antes de publicar.");
+  }
+  if (patch.status === "published" && course.lifecycle !== "on-demand" &&
       (!(patch.expiresOn ?? course.expiresOn) || isCourseExpired({ expiresOn: patch.expiresOn ?? course.expiresOn }))) {
     throw badRequest("Asigná una fecha de vencimiento futura antes de publicar el curso.");
   }
@@ -602,12 +611,17 @@ export async function createEmptyCourseForAdmin(
     duration?: string;
     img?: string;
     accessDays?: number;
-    expiresOn: string;
+    expiresOn?: string;
+    lifecycle?: "on-demand";
+    accessDurationMonths?: number;
   },
   requestId: string | undefined,
   actor: StoredUser,
 ): Promise<CourseDTO> {
   const repos = getRepositories();
+  if (input.lifecycle === "on-demand" && !onDemandCourseCreationEnabled()) {
+    throw forbidden("La creación de cursos on-demand está deshabilitada.");
+  }
   if (requestId) {
     const existing = await repos.courses.findByRequestId(requestId);
     if (existing) return courseToDTO(existing);
@@ -627,6 +641,7 @@ export async function createEmptyCourseForAdmin(
           professor: professor.name, professorEmail: professor.email, status: "draft",
           img: input.img ?? "", requestId, accessDays: input.accessDays,
           expiresOn: input.expiresOn,
+          lifecycle: input.lifecycle, accessDurationMonths: input.accessDurationMonths,
         });
         await recordAdminEvent({ actor, action: "create", entity: "course",
           entityId: String(course.legacyId), reason: "Alta administrativa del curso.",

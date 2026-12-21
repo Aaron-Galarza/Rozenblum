@@ -5,6 +5,7 @@ import type { StoredCourse, StoredUser } from "../types.js";
 import { assertEnrollmentAccess, loadEnrollment } from "./classroom.js";
 import { moduleStatuses } from "./mappers.js";
 import { loadManagedCourse } from "./courses.js";
+import { authorizeStudentAccess } from "./student-access.js";
 import { protectedMaterialDownloadUrl, uploadProtectedMaterial } from "./media.js";
 
 export async function uploadCourseMaterial(
@@ -32,7 +33,7 @@ export async function getCourseMaterialDownload(
 
   let readableModuleIds: Set<number> | undefined;
   if (user.role === "alumno") {
-    const enrollment = await loadEnrollment(String(courseId), user);
+    const enrollment = await authorizeStudentAccess(user, course, await loadEnrollment(String(courseId), user));
     assertEnrollmentAccess(enrollment, {
       expired: "Tu acceso a este curso venció.",
       denied: "Tu inscripción no tiene acceso activo.",

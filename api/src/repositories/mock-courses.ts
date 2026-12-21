@@ -16,7 +16,7 @@ export function createMockCoursesRepositories(db: Memory) {
       };
     },
     async listPublished() {
-      return db.courses.filter((course) => course.status === "published").map((course): PublicCourseRecord => ({
+      return db.courses.filter((course) => course.status === "published" && !db.courseArchives.some((archive) => archive.courseId === course.legacyId)).map((course): PublicCourseRecord => ({
         legacyId: course.legacyId,
         slug: course.slug,
         title: course.title,
@@ -27,6 +27,8 @@ export function createMockCoursesRepositories(db: Memory) {
         level: course.level,
         img: course.img,
         professor: course.professor,
+        lifecycle: course.lifecycle,
+        accessDurationMonths: course.accessDurationMonths,
         status: course.status,
         expiresOn: course.expiresOn,
         temario: clone(course.temario),
@@ -35,7 +37,7 @@ export function createMockCoursesRepositories(db: Memory) {
     },
     async findLatestPublished() {
       const latest = db.courses
-        .filter((c) => c.status === "published" && !isCourseExpired(c))
+        .filter((c) => c.status === "published" && !isCourseExpired(c) && !db.courseArchives.some((archive) => archive.courseId === c.legacyId))
         .sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.legacyId - a.legacyId)[0];
       return latest ? clone(latest) : null;
     },
@@ -98,6 +100,8 @@ export function createMockCoursesRepositories(db: Memory) {
         nextLessonNumber: 0,
         requestId: input.requestId,
         accessDays: input.accessDays,
+        accessDurationMonths: input.accessDurationMonths,
+        lifecycle: input.lifecycle,
         expiresOn: input.expiresOn,
       };
       db.courses.push(course);
@@ -138,7 +142,7 @@ export function createMockCoursesRepositories(db: Memory) {
       return true;
     },
     async listExpiredIds(afterId = 0, limit = 100) {
-      return db.courses.filter((course) => course.legacyId > afterId && isCourseExpired(course))
+      return db.courses.filter((course) => course.legacyId > afterId && course.lifecycle !== "on-demand" && isCourseExpired(course))
         .sort((a, b) => a.legacyId - b.legacyId).slice(0, limit).map((course) => course.legacyId);
     },
   };

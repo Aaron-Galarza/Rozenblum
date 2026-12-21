@@ -18,7 +18,9 @@ import { api, startTestServer } from "./helpers.js";
 // Explicit opt-in only. Every run uses a fresh database and removes it in finally.
 test("Atlas persists auth, revocation and enrollment ownership", async () => {
   assert.equal(env.NODE_ENV, "development", "test:atlas solo se ejecuta en desarrollo.");
-  assert.ok(env.MONGODB_URI, "test:atlas requiere MONGODB_URI.");
+  const isolatedUri = process.env.ISOLATED_MONGO_URI;
+  assert.equal(isolatedUri, "mongodb://127.0.0.1:27028/?replicaSet=rs0&directConnection=true",
+    "test:atlas solo puede escribir en el replica set local explícitamente aislado.");
   const databaseName = `rozenblum_codex_test_${randomBytes(8).toString("hex")}`;
   let server: Awaited<ReturnType<typeof startTestServer>> | undefined;
 
@@ -29,7 +31,7 @@ test("Atlas persists auth, revocation and enrollment ownership", async () => {
       },
       async getPayment() { throw new Error("No se consulta el proveedor en esta prueba."); },
     });
-    await mongoose.connect(env.MONGODB_URI, {
+    await mongoose.connect(isolatedUri, {
       dbName: databaseName,
       serverSelectionTimeoutMS: 10_000,
     });
@@ -114,7 +116,7 @@ test("Atlas persists auth, revocation and enrollment ownership", async () => {
     const createdCourse = await api<{ data: { id: number; slug: string } }>(server.baseUrl, "/api/admin/courses", {
       method: "POST", token: adminLogin.body.data.token, body: JSON.stringify(courseInput),
     });
-    assert.equal(createdCourse.status, 201);
+    assert.equal(createdCourse.status, 201, JSON.stringify(createdCourse.body));
     const courseId = createdCourse.body.data.id;
     assert.equal((await api(server.baseUrl, `/api/courses/${createdCourse.body.data.slug}`)).status, 404);
     assert.equal((await api<{ data: unknown[] }>(server.baseUrl, "/api/courses")).body.data.length, 0);
@@ -167,9 +169,18 @@ test("Atlas persists auth, revocation and enrollment ownership", async () => {
     const raceWinner = (await repositories.courses.findById(courseId))!;
     assert.equal(raceWinner.revision, (beforeRace.revision ?? 0) + 1);
     assert.ok(["Concurrent A", "Concurrent B"].includes(raceWinner.modules[0]!.title));
-    assert.equal((await api(server.baseUrl, `/api/admin/courses/${courseId}`, {
+    // A published course without orders or enrollments may be deleted. Use a
+    // separate course: the remainder of this test needs the original course.
+    const removable = await repositories.courses.create({
+      title: "Removable Atlas course", description: "No purchase history", priceCents: 100_000,
+      duration: "Online", level: "Inicial", img: "", professor: professor.name,
+      professorEmail: professor.email, status: "published", expiresOn: "2099-12-31",
+    });
+    assert.equal(await repositories.enrollments.existsByCourse(removable.legacyId), false);
+    assert.equal(await repositories.orders.existsByCourse(removable.legacyId), false);
+    assert.equal((await api(server.baseUrl, `/api/admin/courses/${removable.legacyId}`, {
       method: "DELETE", token: adminLogin.body.data.token,
-    })).status, 400);
+    })).status, 204);
     const publicList = await api<{ data: { slug: string; professorId?: string }[] }>(server.baseUrl, "/api/courses");
     assert.equal(publicList.body.data.length, 1);
     assert.equal(publicList.body.data[0]?.professorId, undefined);
@@ -263,7 +274,7 @@ test("Atlas persists auth, revocation and enrollment ownership", async () => {
     const studentToken = studentLogin.body.data.token;
     assert.equal((await api(server.baseUrl, "/api/auth/session", { token: studentToken })).status, 200);
     assert.equal((await api(server.baseUrl, "/api/admin/overview", { token: studentToken })).status, 403);
-    assert.equal((await api(server.baseUrl, `/api/student/enrollments/${otherEnrollment.id}`, { token: studentToken })).status, 403);
+    assert.equal((await api(server.baseUrl, `/api/student/enrollments/${otherEnrollment.id}`, { token: studentToken })).status, 404);
 
     const buyerDni = "28999888";
     const checkout = await api<{ data: { order: { id: string }; enrollment: { id: string } } }>(
@@ -410,7 +421,12 @@ test("Atlas persists auth, revocation and enrollment ownership", async () => {
         body: JSON.stringify({ text: "Aviso Atlas en vivo" }),
       });
       assert.equal(liveMessage.status, 201);
-      assert.equal(JSON.parse(String((await teacherNotice)[0])).type, "refresh");
+      const delivered = JSON.parse(String((await teacherNotice)[0]));
+      assert.equal(delivered.type, "message");
+      assert.equal(delivered.message.text, "Aviso Atlas en vivo");
+      assert.equal(delivered.message.authorRole, "alumno");
+      assert.equal(delivered.message.authorName, "Atlas Buyer");
+      assert.equal(delivered.message.from, "prof"); // Other participant from the teacher's perspective.
       const refreshed = await api<{ data: { text: string; authorRole: string; authorName: string }[] }>(
         server.baseUrl, teacherChatPath, { token: teacherLogin.body.data.token });
       assert.ok(refreshed.body.data.some((message) => message.text === "Aviso Atlas en vivo" &&

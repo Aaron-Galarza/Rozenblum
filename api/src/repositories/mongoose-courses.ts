@@ -5,6 +5,11 @@ import type { StoredCourse, StoredModule, PublicCourseRecord } from "../types.js
 import type { CourseRepository } from "./interfaces.js";
 import { clean, courseRevisionFilter } from "./mongoose-common.js";
 
+const visibleByDate = () => ({ $or: [
+  { lifecycle: "on-demand" as const },
+  { lifecycle: { $ne: "on-demand" as const }, $or: [{ expiresOn: { $exists: false } }, { expiresOn: null }, { expiresOn: { $gte: todayInBuenosAires() } }] },
+] });
+
 export function createMongooseCoursesRepositories() {
   const courses: CourseRepository = {
     async list() {
@@ -13,7 +18,7 @@ export function createMongooseCoursesRepositories() {
     },
     async countByStatus() {
       const rows = await CourseModel.aggregate<{ _id: "published" | "draft"; count: number }>([
-        { $match: { $or: [{ expiresOn: { $exists: false } }, { expiresOn: null }, { expiresOn: { $gte: todayInBuenosAires() } }] } },
+        { $match: visibleByDate() },
         { $group: { _id: "$status", count: { $sum: 1 } } },
       ]).exec();
       const counts = { published: 0, draft: 0 };
@@ -23,17 +28,17 @@ export function createMongooseCoursesRepositories() {
       return counts;
     },
     async listPublished() {
-      const docs = await CourseModel.find({ status: "published" })
-        .select("legacyId slug title description price priceCents duration level img professor accessDays expiresOn status temario modules.id")
+      const archivedIds = await CourseArchiveModel.distinct("courseId");
+      const docs = await CourseModel.find({ status: "published", legacyId: { $nin: archivedIds } })
+        .select("legacyId slug title description price priceCents duration level img professor accessDays accessDurationMonths lifecycle expiresOn status temario modules.id")
         .sort({ legacyId: 1 })
         .lean()
         .exec();
       return docs.map((doc) => clean<PublicCourseRecord>(doc));
     },
     async findLatestPublished() {
-      const doc = await CourseModel.findOne({ status: "published", $or: [
-        { expiresOn: { $exists: false } }, { expiresOn: { $gte: todayInBuenosAires() } },
-      ] })
+      const archivedIds = await CourseArchiveModel.distinct("courseId");
+      const doc = await CourseModel.findOne({ status: "published", legacyId: { $nin: archivedIds }, ...visibleByDate() })
         .sort({ createdAt: -1, legacyId: -1 })
         .lean()
         .exec();
@@ -50,8 +55,8 @@ export function createMongooseCoursesRepositories() {
     async claimForCheckout(legacyId) {
       const result = await CourseModel.updateOne({
         legacyId, status: "published", $or: [
-          { expiresOn: { $exists: false } },
-          { expiresOn: { $gt: earliestOpenCourseExpiry() } },
+          { lifecycle: "on-demand" as const },
+          { lifecycle: { $ne: "on-demand" as const }, $or: [{ expiresOn: { $exists: false } }, { expiresOn: { $gt: earliestOpenCourseExpiry() } }] },
         ],
       }, { $inc: { checkoutSequence: 1 } }).exec();
       return result.modifiedCount === 1;
@@ -61,10 +66,10 @@ export function createMongooseCoursesRepositories() {
       return doc ? clean<StoredCourse>(doc) : null;
     },
     async nextLegacyId() {
-      const [course, archive] = await Promise.all([
-        CourseModel.findOne({}).sort({ legacyId: -1 }).select("legacyId").lean().exec(),
-        CourseArchiveModel.findOne({}).sort({ courseId: -1 }).select("courseId").lean().exec(),
-      ]);
+      // Mongoose propagates the transaction session through async local storage.
+      // A single session cannot run commands in parallel inside a transaction.
+      const course = await CourseModel.findOne({}).sort({ legacyId: -1 }).select("legacyId").lean().exec();
+      const archive = await CourseArchiveModel.findOne({}).sort({ courseId: -1 }).select("courseId").lean().exec();
       return Math.max(course?.legacyId ?? 0, archive?.courseId ?? 0) + 1;
     },
     async create(input) {
@@ -85,6 +90,7 @@ export function createMongooseCoursesRepositories() {
         createdAt: nowIso(), updatedAt: nowIso(), revision: 0,
         everPublished: input.status === "published", nextLessonNumber: 0,
         requestId: input.requestId, accessDays: input.accessDays, expiresOn: input.expiresOn,
+        lifecycle: input.lifecycle, accessDurationMonths: input.accessDurationMonths,
       });
       return clean<StoredCourse>(doc.toObject());
     },
@@ -124,14 +130,14 @@ export function createMongooseCoursesRepositories() {
     },
     async deleteExpired(legacyId, expiresOn, expectedRevision) {
       const result = await CourseModel.deleteOne({
-        legacyId, expiresOn: { $eq: expiresOn, $lt: todayInBuenosAires() },
+        legacyId, lifecycle: { $ne: "on-demand" }, expiresOn: { $eq: expiresOn, $lt: todayInBuenosAires() },
         ...courseRevisionFilter(expectedRevision),
       }).exec();
       return result.deletedCount === 1;
     },
     async listExpiredIds(afterId = 0, limit = 100) {
       const docs = await CourseModel.find({
-        legacyId: { $gt: afterId }, expiresOn: { $lt: todayInBuenosAires() },
+        legacyId: { $gt: afterId }, lifecycle: { $ne: "on-demand" }, expiresOn: { $lt: todayInBuenosAires() },
       }).sort({ legacyId: 1 }).limit(limit).select("legacyId").lean().exec();
       return docs.map((doc) => doc.legacyId);
     },

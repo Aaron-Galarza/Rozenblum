@@ -11,10 +11,13 @@ import { api, startTestServer } from "./helpers.js";
 // Dedicated loopback-only replica set, never an environment-provided Atlas URI.
 test("Mongo local conserva historial y no duplica estadísticas al archivar", async () => {
   assert.equal(process.env.NODE_ENV, "test");
+  const isolatedUri = process.env.ISOLATED_MONGO_URI;
+  assert.equal(isolatedUri, "mongodb://127.0.0.1:27028/?replicaSet=rs0&directConnection=true",
+    "La prueba de archivado solo puede escribir en el replica set local aislado.");
   const databaseName = `rozenblum_archive_local_${randomBytes(8).toString("hex")}`;
   let server: Awaited<ReturnType<typeof startTestServer>> | undefined;
   try {
-    await mongoose.connect("mongodb://127.0.0.1:27037/?replicaSet=rozen_isolated", { dbName: databaseName, serverSelectionTimeoutMS: 10000 });
+    await mongoose.connect(isolatedUri, { dbName: databaseName, serverSelectionTimeoutMS: 10000 });
     assert.equal(mongoose.connection.db?.databaseName, databaseName);
     const repos = createMongooseRepositories();
     setRepositoriesForTests(repos);

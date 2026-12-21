@@ -1,8 +1,11 @@
 import type { EnrollmentDTO } from "@rozenblum/shared";
-import { badRequest, forbidden, notFound } from "../lib/http.js";
-import { isCourseExpired } from "../lib/course-expiry.js";
+import { ApiError, badRequest, forbidden, notFound } from "../lib/http.js";
+import { isCourseEnrollmentOpen, isCourseExpired } from "../lib/course-expiry.js";
+import { businessNow } from "../lib/business-clock.js";
 import { getRepositories } from "../repositories/index.js";
 import type { StoredEnrollment, StoredUser } from "../types.js";
+import { authorizeStudentAccess } from "./student-access.js";
+import { onDemandSalesEnabled } from "../lib/access-capabilities.js";
 import {
   computeProgress,
   courseIndex,
@@ -56,14 +59,48 @@ export async function listStudentEnrollments(user: StoredUser): Promise<Enrollme
   const byId = courseIndex(courses);
   const archivedCourseIds = new Set(archives.map((archive) => archive.courseId));
 
-  return enrollments
-    .filter((enrollment) => enrollment.status !== "Pendiente")
-    .map((enrollment) => {
+  const views = await Promise.all(enrollments.map(async (enrollment) => {
       const course = byId.get(enrollment.courseId);
-      return course && !archivedCourseIds.has(course.legacyId) && !isCourseExpired(course)
-        ? enrollmentToDTO(enrollment, course) : null;
-    })
-    .filter((value): value is EnrollmentDTO => Boolean(value));
+      const periodEnrollment = enrollment.accessModel === "period-v1" ||
+        (course?.lifecycle === "on-demand" && !!enrollment.pendingPeriodOrderId);
+      if (periodEnrollment && course) {
+        const [period, order] = await Promise.all([
+          repos.accessPeriods.latestForEnrollment(enrollment.id),
+          repos.orders.findLatestByStudentAndCourse(enrollment.studentEmail, enrollment.courseId),
+        ]);
+        let effective = enrollment;
+        let authorized = false;
+        if (!archivedCourseIds.has(course.legacyId) && !isCourseExpired(course) && enrollment.accessModel === "period-v1") {
+          try {
+            effective = await authorizeStudentAccess(user, course, enrollment);
+            authorized = true;
+          } catch (error) {
+            if (!(error instanceof ApiError) || error.status !== 403) throw error;
+          }
+        }
+        const now = businessNow();
+        const displayedPeriod = authorized ? await repos.accessPeriods.activeForEnrollment(enrollment.id, new Date(now).toISOString()) : period;
+        const expired = !!period && period.status === "active" && Date.parse(period.expiresAt) <= now && enrollment.status !== "Revocado";
+        const pending = order?.estado === "Pendiente" && (!order.paymentExpiresAt || Date.parse(order.paymentExpiresAt) > now);
+        const review = order?.estado === "Pagado" && !!order.fulfillmentIssue;
+        const state: NonNullable<EnrollmentDTO["individualAccess"]>["state"] = authorized ? "active" : archivedCourseIds.has(course.legacyId) ? "revoked" : review ? "review" : pending ? "pending" : expired ? "expired" : "revoked";
+        const teacher = course.professorEmail ? await repos.users.findByEmail(course.professorEmail) : null;
+        const canRenew = onDemandSalesEnabled() && !authorized && !review && enrollment.status !== "Revocado" && (expired || (pending && !!period && period.status === "active" && Date.parse(period.expiresAt) <= now)) &&
+          !archivedCourseIds.has(course.legacyId) && course.status === "published" && isCourseEnrollmentOpen(course) && teacher?.role === "profesor" && teacher.status === "Activo";
+        const dto = enrollmentToDTO(authorized ? effective : { ...enrollment, status: "Revocado" }, course);
+        return { ...dto, ...(displayedPeriod ? { expiresAt: displayedPeriod.expiresAt } : {}), modules: authorized ? dto.modules : [],
+          individualAccess: { state, ...(displayedPeriod ? { activatedAt: displayedPeriod.activatedAt, expiresAt: displayedPeriod.expiresAt } : {}), canRenew: !!canRenew, ...(review ? { paymentReview: true } : {}) } };
+      }
+      if (enrollment.status === "Pendiente") return null;
+      if (!course || archivedCourseIds.has(course.legacyId) || isCourseExpired(course)) return null;
+      try {
+        return enrollmentToDTO(await authorizeStudentAccess(user, course, enrollment), course);
+      } catch (error) {
+        if (!(error instanceof ApiError) || error.status !== 403) throw error;
+        return enrollmentToDTO({ ...enrollment, status: "Revocado" }, course);
+      }
+    }));
+  return views.filter((value): value is EnrollmentDTO => Boolean(value));
 }
 
 export async function getStudentEnrollment(
@@ -81,12 +118,12 @@ export async function getStudentEnrollment(
     const enrollment = await loadEnrollment(courseSlugOrId, user);
     const enrollmentCourse = await repos.courses.findById(enrollment.courseId);
     if (!enrollmentCourse) throw notFound("Curso no encontrado.");
-    return enrollmentToDTO(enrollment, enrollmentCourse);
+    return enrollmentToDTO(await authorizeStudentAccess(user, enrollmentCourse, enrollment), enrollmentCourse);
   }
 
   if (!course) throw notFound("Curso no encontrado.");
   const enrollment = await loadEnrollment(String(course.legacyId), user);
-  return enrollmentToDTO(enrollment, course);
+  return enrollmentToDTO(await authorizeStudentAccess(user, course, enrollment), course);
 }
 
 export async function setLessonProgress(
@@ -97,13 +134,13 @@ export async function setLessonProgress(
 ): Promise<EnrollmentDTO> {
   const repos = getRepositories();
   const enrollment = await loadEnrollment(enrollmentId, user);
-  assertEnrollmentAccess(enrollment, {
+  const course = await repos.courses.findById(enrollment.courseId);
+  if (!course) throw notFound("Curso no encontrado.");
+  const authorized = await authorizeStudentAccess(user, course, enrollment);
+  assertEnrollmentAccess(authorized, {
     expired: "Tu acceso a este curso venció.",
     denied: "Tu inscripción no tiene acceso activo.",
   });
-
-  const course = await repos.courses.findById(enrollment.courseId);
-  if (!course) throw notFound("Curso no encontrado.");
 
   const module = course.modules.find((mod) => mod.lessons.some((lesson) => lesson.id === lessonId));
   if (!module) {
@@ -122,5 +159,5 @@ export async function setLessonProgress(
     total > 0 && progress >= 100 ? "Completado" : saved.status === "Pendiente" ? "Pendiente" : "Activo";
   const withStatus = await repos.enrollments.updateStatus(saved.id, status);
 
-  return enrollmentToDTO(withStatus ?? saved, course);
+  return enrollmentToDTO({ ...(withStatus ?? saved), expiresAt: authorized.expiresAt }, course);
 }

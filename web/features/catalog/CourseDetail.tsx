@@ -12,9 +12,10 @@ type CourseDetailProps = {
   professor: CourseDetailDTO["professor"] | null;
   onBack: () => void;
   onBuy: () => void;
+  salesEnabled?: boolean;
 };
 
-export default function CourseDetail({ course, professor, onBack, onBuy }: CourseDetailProps) {
+export default function CourseDetail({ course, professor, onBack, onBuy, salesEnabled = true }: CourseDetailProps) {
   const [tab, setTab] = useState<DetailTab>("descripcion");
   const [expandedMods, setExpandedMods] = useState<number[]>([1]);
   const [homeContent, setHomeContent] = useState<HomeContentDTO | null>(null);
@@ -77,6 +78,7 @@ export default function CourseDetail({ course, professor, onBack, onBuy }: Cours
             {tab === "descripcion" && (
               <div className="space-y-4 text-sm leading-relaxed" style={{ color: "rgba(23,59,108,0.75)" }}>
                 <p>{course.description}</p>
+                {course.lifecycle === "on-demand" && course.accessDurationMonths !== undefined && <p className="rounded border border-[#B58A43]/30 bg-[#F5EBD8] p-3 text-[#173B6C]">Acceso individual por {course.accessDurationMonths} {course.accessDurationMonths === 1 ? "mes" : "meses"} desde la confirmación de la compra.</p>}
                 <p>Este curso ha sido diseñado por abogados en actividad con años de experiencia en los tribunales argentinos. El contenido es 100% práctico y orientado a la resolución de casos reales.</p>
                 <div className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-3 sm:gap-4">
                   {[
@@ -152,15 +154,15 @@ export default function CourseDetail({ course, professor, onBack, onBuy }: Cours
 
             <button
               onClick={onBuy}
-              disabled={registrationClosed}
+              disabled={registrationClosed || !salesEnabled}
               className="mb-4 min-h-12 w-full rounded py-4 text-sm font-bold tracking-widest transition-all duration-200 hover:brightness-110 active:scale-95 disabled:cursor-not-allowed disabled:opacity-55"
               style={{ backgroundColor: "#B58A43", color: "#FAF8F5", letterSpacing: "0.12em" }}
             >
-              {registrationClosed ? "INSCRIPCIONES CERRADAS" : "INSCRIBIRSE AL CURSO"}
+              {registrationClosed ? "INSCRIPCIONES CERRADAS" : !salesEnabled ? "VENTAS TEMPORALMENTE PAUSADAS" : "INSCRIBIRSE AL CURSO"}
             </button>
 
-            {registrationClosed && <p className="mb-4 text-center text-xs" style={{ color: "#72132C" }}>
-              Las inscripciones cierran siete días antes de que finalice el curso.
+            {(!salesEnabled || registrationClosed) && <p className="mb-4 text-center text-xs" style={{ color: "#72132C" }}>
+              {!salesEnabled ? "Las compras y renovaciones de este curso están temporalmente pausadas. Los accesos vigentes se conservan." : "Las inscripciones cierran siete días antes de que finalice el curso."}
             </p>}
 
             <p className="text-center text-xs" style={{ color: "rgba(23,59,108,0.55)" }}>

@@ -10,6 +10,7 @@ import type {
   TeacherStudentDTO,
 } from "@rozenblum/shared";
 import { isCourseExpired } from "../lib/course-expiry.js";
+import { businessNow } from "../lib/business-clock.js";
 import { formatArs, formatShortDate, formatTime } from "../lib/utils.js";
 import type { Pagination } from "../lib/pagination.js";
 import { getRepositories } from "../repositories/index.js";
@@ -25,6 +26,7 @@ import {
   orderToDTO,
 } from "./mappers.js";
 import { canManageCourse, loadManagedCourse } from "./courses.js";
+import { adminEnrollmentAccess, loadAdminAccessBatch, type EffectiveAdminAccess } from "./admin-enrollment-access.js";
 
 const DAY = 24 * 60 * 60 * 1000;
 const MONTHS = ["Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "Oct", "Nov", "Dic"];
@@ -290,6 +292,7 @@ export async function getAdminOverview(
   page?: Pagination,
 ): Promise<{ overview: AdminOverviewDTO; totals: AdminOverviewTotals }> {
   const repos = getRepositories();
+  const evaluationTime = businessNow();
   const [
     userCounts,
     courseCounts,
@@ -333,6 +336,32 @@ export async function getAdminOverview(
   );
   const byId = courseIndex(courses);
   const archivedCourseIds = new Set(archives.map((archive) => archive.courseId));
+  const effectiveStates = new Map<string, EffectiveAdminAccess>();
+  const activeEmails = new Set<string>();
+  // Stream all rows: pagination and the number of historical periods must not
+  // change the distinct count. Legacy enrollment semantics remain unchanged.
+  const processBatch = async (items: StoredEnrollment[]) => {
+    const batch = await loadAdminAccessBatch(items, evaluationTime);
+    for (const enrollment of items) {
+      const course = byId.get(enrollment.courseId);
+      const archived = archivedCourseIds.has(enrollment.courseId);
+      const access = await adminEnrollmentAccess(enrollment, course, archived, evaluationTime, batch);
+      if (access) {
+        effectiveStates.set(enrollment.id, access.state);
+        if (access.state === "active") activeEmails.add(enrollment.studentEmail.toLowerCase());
+      } else if (enrollment.status === "Activo" && course && !archived && !isCourseExpired(course, evaluationTime) &&
+          (!enrollment.expiresAt || Date.parse(enrollment.expiresAt) > evaluationTime)) {
+        activeEmails.add(enrollment.studentEmail.toLowerCase());
+      }
+    }
+  };
+  let batch: StoredEnrollment[] = [];
+  for await (const enrollment of repos.enrollments.iterateVisibleForAdmin()) {
+    batch.push(enrollment);
+    if (batch.length === 200) { await processBatch(batch); batch = []; }
+  }
+  if (batch.length) await processBatch(batch);
+  const activeStudents = activeEmails.size;
 
   const ownEnrollments = await repos.enrollments.listByStudents(
     alumnoUsers.map((user) => user.email),
@@ -387,7 +416,7 @@ export async function getAdminOverview(
         curso: course.title,
         fecha: formatShortDate(enrollment.startedAt),
         docente: course.professor.replace(/^(Abg\.|Dr\.|Dra\.)\s*/i, ""),
-        estado: enrollment.status,
+        estado: effectiveStates.has(enrollment.id) ? ({ active: "Vigente", expired: "Vencido", revoked: "Revocado", review: "En revisión" } as const)[effectiveStates.get(enrollment.id)!] : enrollment.status,
       };
     })
     .filter((value): value is AdminInscripcionDTO => Boolean(value));
@@ -416,7 +445,7 @@ export async function getAdminOverview(
 
   const dashboard: AdminDashboardDTO = {
     totalIngresos: formatArs(orderMetrics.paidCents),
-    alumnosActivos: enrollmentMetrics.activeStudents,
+    alumnosActivos: activeStudents,
     cursosPublicados: courseCounts.published,
     cursosBorrador: courseCounts.draft,
     nuevasInscripciones: enrollmentMetrics.startedLast7Days,
@@ -451,17 +480,24 @@ export async function listAdminEnrollments(
   page?: Pagination,
 ): Promise<{ items: ReturnType<typeof enrollmentToDTO>[]; total: number }> {
   const repos = getRepositories();
-  const [courses, enrollments, total] = await Promise.all([
+  const evaluationTime = businessNow();
+  const [courses, enrollments, total, archives] = await Promise.all([
     repos.courses.list(),
     repos.enrollments.listVisibleForAdmin(page),
     repos.enrollments.countVisibleForAdmin(),
+    repos.courseArchives.list(),
   ]);
   const byId = courseIndex(courses);
-  const items = enrollments
-    .map((enrollment) => {
+  const archived = new Set(archives.map((archive) => archive.courseId));
+  const batch = await loadAdminAccessBatch(enrollments, evaluationTime);
+  const items = (await Promise.all(enrollments
+    .map(async (enrollment) => {
       const course = byId.get(enrollment.courseId);
-      return course ? enrollmentToDTO(enrollment, course) : null;
-    })
+      if (!course) return null;
+      const access = await adminEnrollmentAccess(enrollment, course, archived.has(course.legacyId), evaluationTime, batch);
+      const dto = enrollmentToDTO(access && access.state !== "active" ? { ...access.effective, status: "Revocado" } : access?.effective ?? enrollment, course, evaluationTime);
+      return access ? { ...dto, effectiveAccess: access.state } : dto;
+    })))
     .filter((value): value is ReturnType<typeof enrollmentToDTO> => value !== null);
   return { items, total };
 }

@@ -278,6 +278,29 @@ test("home content uses the injected repository and keeps the fixed brand withou
   }
 });
 
+test("public capabilities expose only sales state and default to safe opt-out", async () => {
+  const previousSales = process.env.ROZENBLUM_ON_DEMAND_SALES;
+  const previousCreation = process.env.ROZENBLUM_ON_DEMAND_COURSE_CREATION;
+  const previousLegacy = process.env.ROZENBLUM_ACCESS_PERIODS_EXPERIMENT;
+  try {
+    process.env.ROZENBLUM_ON_DEMAND_SALES = "false";
+    process.env.ROZENBLUM_ON_DEMAND_COURSE_CREATION = "false";
+    process.env.ROZENBLUM_ACCESS_PERIODS_EXPERIMENT = "1";
+    const off = await api<{ data: Record<string, unknown> }>(server.baseUrl, "/api/capabilities");
+    assert.deepEqual(off.body.data, { onDemandSales: false });
+    process.env.ROZENBLUM_ON_DEMAND_SALES = "true";
+    const on = await api<{ data: Record<string, unknown> }>(server.baseUrl, "/api/capabilities");
+    assert.deepEqual(on.body.data, { onDemandSales: true });
+  } finally {
+    if (previousSales === undefined) delete process.env.ROZENBLUM_ON_DEMAND_SALES;
+    else process.env.ROZENBLUM_ON_DEMAND_SALES = previousSales;
+    if (previousCreation === undefined) delete process.env.ROZENBLUM_ON_DEMAND_COURSE_CREATION;
+    else process.env.ROZENBLUM_ON_DEMAND_COURSE_CREATION = previousCreation;
+    if (previousLegacy === undefined) delete process.env.ROZENBLUM_ACCESS_PERIODS_EXPERIMENT;
+    else process.env.ROZENBLUM_ACCESS_PERIODS_EXPERIMENT = previousLegacy;
+  }
+});
+
 test("legacy home migration preserves existing team photos and practice/case content without reseeding", async () => {
   const previous = await repositories.home.get();
   const legacy = {

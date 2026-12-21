@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
 import type { EnrollmentDTO } from "@rozenblum/shared";
 import type { CourseModuleView, Lesson } from "../../types";
 import ClassroomHeader from "../../components/layout/ClassroomHeader";
@@ -8,13 +9,14 @@ import SimpleFooter from "../../components/layout/SimpleFooter";
 import ModuleSidebar from "./ModuleSidebar";
 import LessonViewer from "./LessonViewer";
 import ChatSidebar from "./ChatSidebar";
-import { apiFetch, errorMessage } from "../../lib/api";
+import { ApiClientError, apiFetch, errorMessage } from "../../lib/api";
 import { useSession } from "../../lib/use-session";
 import { EmptyState, ErrorPanel, LoadingScreen } from "../../components/ui/AsyncState";
 import Toast from "../../components/ui/Toast";
 import { useToast } from "../../lib/use-toast";
 import { useLiveChat } from "../../lib/use-live-chat";
 import { IconGraduation } from "../../components/icons";
+import { studentAccessView } from "./access-view";
 
 export default function AlumnoView() {
   const { session, ready } = useSession("alumno");
@@ -27,6 +29,7 @@ export default function AlumnoView() {
   const [expandedModules, setExpandedModules] = useState<number[]>([]);
   const [chatMsg, setChatMsg] = useState("");
   const [loading, setLoading] = useState(true);
+  const [showCourses, setShowCourses] = useState(true);
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   const [progressError, setProgressError] = useState("");
@@ -48,7 +51,7 @@ export default function AlumnoView() {
     window.addEventListener("focus", updateClock);
     return () => { window.clearInterval(timer); window.removeEventListener("focus", updateClock); };
   }, []);
-  const chatPath = enrollment && !accessExpired && enrollment.status !== "Pendiente" && enrollment.status !== "Revocado"
+  const chatPath = !loading && !showCourses && enrollment && !accessExpired && enrollment.status !== "Pendiente" && enrollment.status !== "Revocado" && (!enrollment.individualAccess || enrollment.individualAccess.state === "active")
     ? `/api/student/enrollments/${encodeURIComponent(enrollment.id)}/messages`
     : null;
   const { messages, loading: chatLoading, sending: chatSending, error: chatError, connectionState: chatConnectionState,
@@ -64,7 +67,7 @@ export default function AlumnoView() {
     }
   }, [messageReadStorageKey]);
 
-  const incomingMessages = messages.filter((message) => message.from === "prof");
+  const incomingMessages = chatPath ? messages.filter((message) => message.from === "prof") : [];
   const unreadMessages = incomingMessages.filter((message) => !readMessageIds.includes(message.id));
   const markMessagesRead = (ids: string[]) => {
     setReadMessageIds((current) => {
@@ -104,11 +107,14 @@ export default function AlumnoView() {
 
   const selectedLesson = availableLessons.find((lesson) => lesson.id === selectedLessonId) ?? availableLessons[0] ?? null;
 
-  const load = async () => {
+  const loadSequence = useRef(0);
+  const load = useCallback(async () => {
+    const sequence = ++loadSequence.current;
     setLoading(true);
     setError("");
     try {
-      const data = await apiFetch<EnrollmentDTO[]>("/api/student/enrollments", { auth: true });
+      const data = await apiFetch<EnrollmentDTO[]>("/api/student/enrollments", { auth: true, cache: "no-store" });
+      if (sequence !== loadSequence.current) return;
       setEnrollments(data);
       const first = data[0];
       if (first) {
@@ -116,15 +122,39 @@ export default function AlumnoView() {
         setExpandedModules((current) => current.length ? current : first.modules.filter((m) => m.status !== "locked").slice(0, 2).map((m) => m.id));
       }
     } catch (err) {
+      if (sequence !== loadSequence.current) return;
+      setEnrollments([]);
       setError(errorMessage(err));
     } finally {
-      setLoading(false);
+      if (sequence === loadSequence.current) setLoading(false);
     }
-  };
+  }, []);
+  useEffect(() => {
+    if (!Number.isFinite(expiry) || expiry <= Date.now()) return;
+    const timer = window.setTimeout(() => setNow(Date.now()), Math.min(expiry - Date.now() + 1, 2_147_483_647));
+    return () => window.clearTimeout(timer);
+  }, [expiry]);
 
   useEffect(() => {
     if (ready) void load();
-  }, [ready]);
+  }, [ready, load]);
+
+  useEffect(() => {
+    if (!ready) return;
+    const revalidate = () => { if (document.visibilityState === "visible") void load(); };
+    const pageShow = (event: PageTransitionEvent) => { if (event.persisted) void load(); };
+    const pageHide = () => { loadSequence.current += 1; setLoading(true); setEnrollments([]); };
+    window.addEventListener("focus", revalidate);
+    window.addEventListener("pageshow", pageShow);
+    window.addEventListener("pagehide", pageHide);
+    document.addEventListener("visibilitychange", revalidate);
+    const timer = window.setInterval(revalidate, 60_000);
+    return () => { window.removeEventListener("focus", revalidate); window.removeEventListener("pageshow", pageShow); window.removeEventListener("pagehide", pageHide); document.removeEventListener("visibilitychange", revalidate); window.clearInterval(timer); };
+  }, [ready, load]);
+
+  useEffect(() => {
+    if (ready && accessExpired && enrollment?.individualAccess?.state === "active") void load();
+  }, [accessExpired, enrollment?.individualAccess?.state, ready, load]);
 
   useEffect(() => {
     if (!enrollment) return;
@@ -157,8 +187,8 @@ export default function AlumnoView() {
   const goPrev = () => { if (hasPrev) setSelectedLessonId(availableLessons[currentIdx - 1].id); };
 
   const refreshEnrollment = async (id: string) => {
-    const current = await apiFetch<EnrollmentDTO>(`/api/student/enrollments/${encodeURIComponent(id)}`, { auth: true });
-    setEnrollments((prev) => prev.map((item) => item.id === id ? current : item));
+    const current = await apiFetch<EnrollmentDTO>(`/api/student/enrollments/${encodeURIComponent(id)}`, { auth: true, cache: "no-store" });
+    setEnrollments((prev) => prev.map((item) => item.id === id ? { ...current, individualAccess: item.individualAccess } : item));
     return current;
   };
 
@@ -171,6 +201,7 @@ export default function AlumnoView() {
       setProgressError("");
       setSyncRequired(false);
     } catch (err) {
+      if (err instanceof ApiClientError && (err.status === 403 || err.status === 404)) void load();
       setProgressError(`No se pudo actualizar el estado desde el servidor. ${errorMessage(err)}`);
     } finally {
       savingRef.current = false;
@@ -193,7 +224,7 @@ export default function AlumnoView() {
           body: { lessonId: selectedLesson.id, completed },
         },
       );
-      setEnrollments((prev) => prev.map((item) => (item.id === updated.id ? updated : item)));
+      setEnrollments((prev) => prev.map((item) => (item.id === updated.id ? { ...updated, individualAccess: item.individualAccess } : item)));
       const moduleId = updated.modules.find((mod) =>
         mod.lessons.some((lesson) => lesson.id === selectedLesson.id),
       )?.id;
@@ -212,6 +243,7 @@ export default function AlumnoView() {
         setProgressError(`No se pudo confirmar el cambio. Se actualizó el estado desde el servidor. ${errorMessage(err)}`);
       } catch {
         setSyncRequired(true);
+        void load();
         setProgressError(`No se pudo confirmar el cambio ni actualizar el estado. Comprobá la conexión y volvé a intentar. ${errorMessage(err)}`);
       }
     } finally {
@@ -236,7 +268,7 @@ export default function AlumnoView() {
     <div className="flex h-dvh flex-col overflow-hidden" style={{ backgroundColor: "#FAF8F5", fontFamily: "'Roboto', sans-serif" }}>
       <ClassroomHeader
         breadcrumb={
-          enrollment && selectedLesson ? (
+          !loading && !showCourses && !accessExpired && enrollment && selectedLesson && enrollment.status !== "Revocado" && enrollment.status !== "Pendiente" && (!enrollment.individualAccess || enrollment.individualAccess.state === "active") ? (
             <>
               Mis Cursos <span style={{ color: "#B58A43" }}>›</span> {enrollment.courseTitle} <span style={{ color: "#B58A43" }}>›</span> <span style={{ color: "#173B6C" }}>Lección {selectedLesson.id}</span>
             </>
@@ -274,7 +306,31 @@ export default function AlumnoView() {
         <LoadingScreen label="Cargando tu aula..." />
       ) : error ? (
         <ErrorPanel message={error} onRetry={() => void load()} />
-      ) : enrollment && (accessExpired || enrollment.status === "Pendiente" || enrollment.status === "Revocado") ? (
+      ) : showCourses ? (
+        <main className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-6">
+          <div className="mx-auto max-w-5xl"><h1 className="text-3xl text-[#173B6C]" style={{ fontFamily: "'Cormorant Garamond', serif" }}>Mis cursos</h1>
+            <p className="mt-1 text-sm text-[#173B6C]/70">Consultá tu progreso y el estado de acceso a cada curso.</p>
+            {enrollments.length === 0 ? <EmptyState title="No hay cursos disponibles" message="Si esperabas ver una inscripción, consultá su estado o contactá al Estudio." /> :
+              <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{enrollments.map((item) => {
+                const access = item.individualAccess;
+                const { state, label, canOpen, canRenew } = studentAccessView(item, now);
+                const formatDate = (value: string) => new Intl.DateTimeFormat("es-AR", { dateStyle: "medium", timeStyle: "short", timeZone: "America/Argentina/Buenos_Aires" }).format(new Date(value));
+                return <article key={item.id} className="flex flex-col rounded-lg border border-[#173B6C]/10 bg-white p-4 text-[#173B6C] shadow-sm">
+                  <h2 className="text-lg font-semibold">{item.courseTitle}</h2><p className="mt-2 text-sm font-semibold">{label}</p>
+                  {access?.activatedAt && <p className="mt-2 text-xs">Activado: {formatDate(access.activatedAt)} (hora argentina)</p>}
+                  {access?.expiresAt && <p className="mt-1 text-xs">Vencimiento del acceso: {formatDate(access.expiresAt)} (hora argentina)</p>}
+                  <p className="mt-2 text-sm">Progreso: {item.progress}%</p>
+                  {state === "expired" && <p className="mt-2 text-xs">Venció el acceso a este curso; tu progreso se conserva.</p>}
+                  {state === "review" && <p className="mt-2 text-xs">Tu pago o acceso requiere revisión. Contactá al Estudio.</p>}
+                  {access?.paymentReview && state === "active" && <p className="mt-2 text-xs">Un pago requiere revisión y no concedió acceso adicional. Contactá al Estudio.</p>}
+                  {state === "pending" && <p className="mt-2 text-xs">Esperá la confirmación del pago; el acceso no se activa al regresar del proveedor.</p>}
+                  <div className="mt-auto pt-4">{canOpen ? <button onClick={() => { setSelectedEnrollmentId(item.id); setSelectedLessonId(""); setShowCourses(false); }} className="min-h-11 w-full rounded bg-[#173B6C] px-4 text-sm font-semibold text-white">Continuar estudiando</button> :
+                    canRenew && <Link href={`/cursos/${encodeURIComponent(item.courseSlug)}?renovar=1`} className="flex min-h-11 items-center justify-center rounded bg-[#B58A43] px-4 text-sm font-semibold text-[#173B6C]">Renovar acceso</Link>}</div>
+                </article>;
+              })}</div>}
+          </div>
+        </main>
+      ) : enrollment && (accessExpired || enrollment.status === "Pendiente" || enrollment.status === "Revocado" || (enrollment.individualAccess && enrollment.individualAccess.state !== "active")) ? (
         <div className="min-h-0 flex-1 overflow-y-auto p-4">
           {enrollments.length > 1 && <label className="mx-auto block max-w-md text-sm font-medium text-[#173B6C]">Mis cursos
             <select aria-label="Mis cursos" value={enrollment.id} onChange={(event) => { setSelectedEnrollmentId(event.target.value); setSelectedLessonId(""); }} className="mt-2 min-h-11 w-full rounded border border-[#d5dbe4] bg-white px-3 text-base">
@@ -288,6 +344,8 @@ export default function AlumnoView() {
               : "Cuando se valide el pago, vas a poder acceder a las lecciones y conversar con el profesor."}
           />
           {enrollment.expiresAt && Number.isFinite(Date.parse(enrollment.expiresAt)) && <p className="text-center text-sm text-[#173B6C]">Fecha de vencimiento registrada: {new Intl.DateTimeFormat("es-AR", { dateStyle: "medium", timeStyle: "short", timeZone: "America/Argentina/Buenos_Aires" }).format(new Date(enrollment.expiresAt))} (hora argentina)</p>}
+          <button onClick={() => setShowCourses(true)} className="mx-auto mt-4 block min-h-11 rounded bg-[#173B6C] px-5 text-sm font-semibold text-white">Volver a mis cursos</button>
+          {enrollment.individualAccess?.canRenew && <Link href={`/cursos/${encodeURIComponent(enrollment.courseSlug)}?renovar=1`} className="mx-auto mt-3 flex min-h-11 max-w-xs items-center justify-center rounded bg-[#B58A43] px-4 text-sm font-semibold text-[#173B6C]">Renovar acceso</Link>}
         </div>
       ) : !enrollment || !selectedLesson ? (
         <div className="min-h-0 flex-1 overflow-y-auto p-4">
@@ -300,9 +358,11 @@ export default function AlumnoView() {
             title={enrollment ? "No hay lecciones disponibles" : "No hay cursos disponibles"}
             message={enrollment ? "Este curso todavía no tiene lecciones accesibles. Contactá al Estudio si necesitás ayuda." : "Si esperabas ver una inscripción, consultá su estado o contactá al Estudio."}
           />
+          <button onClick={() => setShowCourses(true)} className="mx-auto mt-4 block min-h-11 rounded bg-[#173B6C] px-5 text-sm font-semibold text-white">Volver a mis cursos</button>
         </div>
       ) : (
         <>
+          <div className="flex shrink-0 flex-wrap items-center justify-between border-b border-[#e5ded2] bg-white px-4 text-[#173B6C]"><button onClick={() => setShowCourses(true)} className="min-h-11 text-left text-xs font-semibold">← Mis cursos</button>{enrollment.individualAccess?.expiresAt && <p className="py-2 text-xs">Acceso hasta {new Intl.DateTimeFormat("es-AR", { dateStyle: "medium", timeStyle: "short", timeZone: "America/Argentina/Buenos_Aires" }).format(new Date(enrollment.individualAccess.expiresAt))} (hora argentina)</p>}</div>
           <nav aria-label="Vistas del aula" className="flex shrink-0 gap-1 border-b border-[#e5ded2] bg-white p-2 lg:hidden">
             {([
               ["program", "Programa"],

@@ -14,6 +14,10 @@ import { clean } from "./mongoose-common.js";
 
 export function createMongooseAccountsRepositories() {
   const users: UserRepository = {
+    async findByEmails(emails) {
+      if (!emails.length) return [];
+      return (await UserModel.find({ email: { $in: emails.map((email) => email.toLowerCase()) } }).lean().exec()).map((doc) => clean<StoredUser>(doc));
+    },
     async findByEmail(email) {
       const doc = await UserModel.findOne({ email: email.toLowerCase() })
         .select("+studentDniHash +studentDniBinding").lean().exec();
@@ -135,7 +139,10 @@ export function createMongooseAccountsRepositories() {
           { $match: { status: "Activo", $or: [{ expiresAt: { $exists: false } }, { expiresAt: null }, { expiresAt: { $gt: new Date().toISOString() } }] } },
           { $lookup: { from: "courses", localField: "courseId", foreignField: "legacyId", as: "course" } },
           { $unwind: "$course" },
-          { $match: { $or: [{ "course.expiresOn": { $exists: false } }, { "course.expiresOn": null }, { "course.expiresOn": { $gte: todayInBuenosAires() } }] } },
+          { $match: { $or: [
+            { "course.lifecycle": "on-demand" },
+            { "course.lifecycle": { $ne: "on-demand" }, $or: [{ "course.expiresOn": { $exists: false } }, { "course.expiresOn": null }, { "course.expiresOn": { $gte: todayInBuenosAires() } }] },
+          ] } },
           { $group: { _id: "$studentEmail" } },
         ]).exec(),
         EnrollmentModel.aggregate<{ _id: string; value: number }>([
@@ -240,8 +247,15 @@ export function createMongooseAccountsRepositories() {
         startedAt: nowIso(),
         completedLessonIds: input.completedLessonIds ?? [],
         expiresAt: input.expiresAt,
+        pendingPeriodOrderId: input.pendingPeriodOrderId,
       });
       return clean<StoredEnrollment>(doc.toObject());
+    },
+    async markPeriodModel(id, orderId) {
+      const result = await EnrollmentModel.updateOne({ id, $or: [
+        { accessModel: "period-v1" }, { accessModel: { $exists: false }, pendingPeriodOrderId: orderId },
+      ] }, { $set: { accessModel: "period-v1" }, $unset: { pendingPeriodOrderId: 1 } }).exec();
+      return result.matchedCount === 1;
     },
     async updateCompletedLesson(id, lessonId, completed) {
       const doc = await EnrollmentModel.findOneAndUpdate(
@@ -264,6 +278,10 @@ export function createMongooseAccountsRepositories() {
         .lean()
         .exec();
       return doc ? clean<StoredEnrollment>(doc) : null;
+    },
+    async claimActivation(id) {
+      const result = await EnrollmentModel.updateOne({ id }, { $inc: { activationSequence: 1 } }).exec();
+      if (result.matchedCount !== 1) throw new Error("Inscripción no encontrada al confirmar el pago.");
     },
     async setExpiresAt(id, expiresAt) {
       const doc = await EnrollmentModel.findOneAndUpdate(

@@ -1,5 +1,5 @@
 import type { HomeContentDTO } from "@rozenblum/shared";
-import type { StoredUser, StoredCourse, StoredCourseArchive, StoredEnrollment, StoredOrder, StoredPaymentEvent, StoredConversation, StoredContact, StoredAdminEvent } from "../types.js";
+import type { StoredUser, StoredCourse, StoredCourseArchive, StoredEnrollment, StoredOrder, StoredPaymentEvent, StoredConversation, StoredContact, StoredAdminEvent, StoredAccessPeriod } from "../types.js";
 
 export const clone = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
 
@@ -9,6 +9,7 @@ export type Memory = {
   courseArchives: StoredCourseArchive[];
   enrollments: StoredEnrollment[];
   orders: StoredOrder[];
+  accessPeriods: StoredAccessPeriod[];
   paymentEvents: StoredPaymentEvent[];
   conversations: StoredConversation[];
   contacts: StoredContact[];
@@ -23,6 +24,7 @@ export function createMemory(initial: Partial<Memory>): Memory {
     courseArchives: [],
     enrollments: [],
     orders: [],
+    accessPeriods: [],
     paymentEvents: [],
     conversations: [],
     contacts: [],
