@@ -93,9 +93,11 @@ export default function ModuleSidebar({
           {modules.map((mod) => (
             <div key={mod.id}>
               <button
+                type="button"
                 onClick={() => mod.status !== "locked" && onToggleModule(mod.id)}
                 disabled={mod.status === "locked"}
                 aria-expanded={mod.status === "locked" ? undefined : expandedModules.includes(mod.id)}
+                aria-controls={mod.status === "locked" ? undefined : `module-lessons-${mod.id}`}
                 className="flex min-h-11 w-full items-center justify-between rounded px-2 py-2 text-left text-xs font-bold transition-colors"
                 style={{ color: mod.status === "locked" ? "rgba(23,59,108,0.35)" : "#173B6C" }}
               >
@@ -112,8 +114,10 @@ export default function ModuleSidebar({
               {mod.status === "locked" && (
                 <p className="px-2 pb-2 text-[10px]" style={{ color: "rgba(23,59,108,0.45)" }}>Completa los módulos anteriores</p>
               )}
-              {expandedModules.includes(mod.id) && mod.lessons.map((lesson) => (
+              {expandedModules.includes(mod.id) && <div id={`module-lessons-${mod.id}`}>
+                {mod.lessons.map((lesson) => (
                 <button
+                  type="button"
                   key={lesson.id}
                   onClick={() => onSelectLesson(lesson)}
                   aria-current={selectedLesson.id === lesson.id ? "true" : undefined}
@@ -129,7 +133,8 @@ export default function ModuleSidebar({
                   <TypeIcon type={lesson.type} />
                   <span className="leading-tight">{lesson.id}: {lesson.title}</span>
                 </button>
-              ))}
+                ))}
+              </div>}
             </div>
           ))}
         </div>

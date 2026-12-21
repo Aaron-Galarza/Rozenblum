@@ -2,10 +2,12 @@
 
 import { BlockNoteSchema, defaultProps } from "@blocknote/core";
 import { createReactBlockSpec } from "@blocknote/react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import type { LessonBlockDTO, RichLessonDocument } from "@rozenblum/shared";
 import { apiFetch, getSession } from "./api";
 import { safeHttpUrl } from "./safe-url";
+import { useModalA11y } from "./use-modal-a11y";
+import { togglePdfExpanded } from "./student-ui-state";
 
 export function youtubeId(value: string): string | null {
   try {
@@ -89,6 +91,13 @@ function ProtectedMaterialCard({ courseId, resourceId, name, contentType }: { co
   const [expiresAt, setExpiresAt] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [expanded, setExpanded] = useState(false);
+  const viewerRef = useRef<HTMLDivElement>(null);
+  const closeExpanded = () => {
+    if (document.fullscreenElement === viewerRef.current) void document.exitFullscreen?.().catch(() => undefined);
+    setExpanded(false);
+  };
+  const viewerDialogRef = useModalA11y<HTMLDivElement>(closeExpanded, expanded);
   const refresh = async () => {
     setLoading(true);
     setError("");
@@ -122,7 +131,35 @@ function ProtectedMaterialCard({ courseId, resourceId, name, contentType }: { co
     {temporaryUrl && <>
       <p className="mt-2 text-xs text-[#64748b]">Enlace temporal hasta {new Intl.DateTimeFormat("es-AR", { timeStyle: "short", timeZone: "America/Argentina/Buenos_Aires" }).format(new Date(expiresAt))}. Si vence, renová el acceso.</p>
       {isPdf
-        ? <iframe title={name || "PDF del curso"} src={temporaryUrl} referrerPolicy="no-referrer" className="mt-3 h-[65dvh] min-h-96 w-full rounded border border-[#e5ded2] bg-white sm:h-[70dvh]" />
+        ? <>
+          <div
+            ref={(node) => {
+              viewerRef.current = node;
+              viewerDialogRef.current = node;
+            }}
+            role={expanded ? "dialog" : undefined}
+            aria-modal={expanded || undefined}
+            aria-label={`${name || "PDF del curso"} — visor ampliado`}
+            tabIndex={expanded ? -1 : undefined}
+            className={expanded
+              ? "fixed inset-0 z-[1000] flex min-h-0 flex-col bg-[#17212f] p-2 sm:p-4"
+              : "mt-3 flex min-h-0 flex-col overflow-hidden rounded border border-[#e5ded2] bg-white"}
+          >
+            <div className={`flex shrink-0 items-center justify-between gap-2 ${expanded ? "pb-2 text-white" : "border-b border-[#e5ded2] px-3 py-2 text-[#173B6C]"}`}>
+              <span className="min-w-0 truncate text-sm font-medium">{name || "PDF del curso"}</span>
+              <div className="flex shrink-0 items-center gap-2">
+                {expanded && <button type="button" onClick={() => {
+                  const target = viewerRef.current as (HTMLDivElement & { requestFullscreen?: () => Promise<void> }) | null;
+                  void target?.requestFullscreen?.().catch(() => undefined);
+                }} className="min-h-10 rounded border border-white/40 px-3 text-xs font-medium focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#B58A43]">Pantalla completa</button>}
+              <button type="button" onClick={() => expanded ? closeExpanded() : setExpanded((value) => togglePdfExpanded(value))} aria-label={expanded ? "Reducir visor PDF" : "Ampliar visor PDF"} className="min-h-10 rounded border border-current px-3 text-xs font-medium focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#B58A43]">
+                  {expanded ? "Volver al curso" : "Ampliar PDF"}
+                </button>
+              </div>
+            </div>
+            <iframe title={name || "PDF del curso"} src={temporaryUrl} referrerPolicy="no-referrer" className={expanded ? "min-h-0 flex-1 w-full rounded bg-white" : "h-[65dvh] min-h-96 w-full bg-white sm:h-[70dvh]"} />
+          </div>
+        </>
         : <a href={temporaryUrl} target="_blank" rel="noopener noreferrer" className="mt-3 inline-flex min-h-11 items-center rounded bg-[#173B6C] px-4 text-sm font-semibold text-white">Descargar archivo</a>}
     </>}
   </div>;

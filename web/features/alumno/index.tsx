@@ -9,7 +9,7 @@ import SimpleFooter from "../../components/layout/SimpleFooter";
 import ModuleSidebar from "./ModuleSidebar";
 import LessonViewer from "./LessonViewer";
 import ChatSidebar from "./ChatSidebar";
-import { ApiClientError, apiFetch, errorMessage } from "../../lib/api";
+import { ApiClientError, apiFetch, errorMessage, getSession } from "../../lib/api";
 import { useSession } from "../../lib/use-session";
 import { EmptyState, ErrorPanel, LoadingScreen } from "../../components/ui/AsyncState";
 import Toast from "../../components/ui/Toast";
@@ -17,10 +17,13 @@ import { useToast } from "../../lib/use-toast";
 import { useLiveChat } from "../../lib/use-live-chat";
 import { IconGraduation } from "../../components/icons";
 import { studentAccessView } from "./access-view";
+import { reconcileEnrollments } from "./enrollment-reconciliation";
+import { enrollmentBelongsToSession, toggleExpandedModule } from "../../lib/student-ui-state";
 
 export default function AlumnoView() {
   const { session, ready } = useSession("alumno");
   const [enrollments, setEnrollments] = useState<EnrollmentDTO[]>([]);
+  const [enrollmentSessionToken, setEnrollmentSessionToken] = useState("");
   const [selectedEnrollmentId, setSelectedEnrollmentId] = useState<string>("");
   const [selectedLessonId, setSelectedLessonId] = useState<string>("");
   const [mobilePanel, setMobilePanel] = useState<"program" | "lesson" | "chat">("lesson");
@@ -36,6 +39,7 @@ export default function AlumnoView() {
   const [syncRequired, setSyncRequired] = useState(false);
   const [now, setNow] = useState(0);
   const savingRef = useRef(false);
+  const sessionTokenRef = useRef("");
   const { toast, showToast } = useToast(2600);
 
   const enrollment = useMemo(
@@ -108,14 +112,20 @@ export default function AlumnoView() {
   const selectedLesson = availableLessons.find((lesson) => lesson.id === selectedLessonId) ?? availableLessons[0] ?? null;
 
   const loadSequence = useRef(0);
-  const load = useCallback(async () => {
+  const load = useCallback(async ({ preserveView = false }: { preserveView?: boolean } = {}) => {
+    const requestSessionToken = getSession()?.token ?? "";
+    if (!requestSessionToken) return;
     const sequence = ++loadSequence.current;
-    setLoading(true);
-    setError("");
+    if (!preserveView) {
+      setLoading(true);
+      setError("");
+    }
     try {
       const data = await apiFetch<EnrollmentDTO[]>("/api/student/enrollments", { auth: true, cache: "no-store" });
-      if (sequence !== loadSequence.current) return;
-      setEnrollments(data);
+      if (sequence !== loadSequence.current || getSession()?.token !== requestSessionToken) return;
+      setEnrollments((current) => reconcileEnrollments(current, data));
+      sessionTokenRef.current = requestSessionToken;
+      setEnrollmentSessionToken(requestSessionToken);
       const first = data[0];
       if (first) {
         setSelectedEnrollmentId((current) => current || first.id);
@@ -123,10 +133,14 @@ export default function AlumnoView() {
       }
     } catch (err) {
       if (sequence !== loadSequence.current) return;
-      setEnrollments([]);
-      setError(errorMessage(err));
+      if (!preserveView || (err instanceof ApiClientError && (err.status === 403 || err.status === 404))) {
+        setEnrollments([]);
+        sessionTokenRef.current = requestSessionToken;
+        setEnrollmentSessionToken(requestSessionToken);
+        setError(errorMessage(err));
+      }
     } finally {
-      if (sequence === loadSequence.current) setLoading(false);
+      if (sequence === loadSequence.current && !preserveView) setLoading(false);
     }
   }, []);
   useEffect(() => {
@@ -136,14 +150,36 @@ export default function AlumnoView() {
   }, [expiry]);
 
   useEffect(() => {
-    if (ready) void load();
-  }, [ready, load]);
+    const activeToken = session?.token;
+    if (!ready || !activeToken) {
+      loadSequence.current += 1;
+      sessionTokenRef.current = "";
+      setEnrollments([]);
+      setEnrollmentSessionToken("");
+      setSelectedEnrollmentId("");
+      setSelectedLessonId("");
+      setExpandedModules([]);
+      setLoading(true);
+      setError("");
+      return;
+    }
+    if (sessionTokenRef.current && sessionTokenRef.current !== activeToken) {
+      sessionTokenRef.current = "";
+      setEnrollments([]);
+      setEnrollmentSessionToken("");
+      setSelectedEnrollmentId("");
+      setSelectedLessonId("");
+      setExpandedModules([]);
+      setShowCourses(true);
+    }
+    void load();
+  }, [ready, session?.token, load]);
 
   useEffect(() => {
     if (!ready) return;
-    const revalidate = () => { if (document.visibilityState === "visible") void load(); };
-    const pageShow = (event: PageTransitionEvent) => { if (event.persisted) void load(); };
-    const pageHide = () => { loadSequence.current += 1; setLoading(true); setEnrollments([]); };
+    const revalidate = () => { if (document.visibilityState === "visible") void load({ preserveView: true }); };
+    const pageShow = (event: PageTransitionEvent) => { if (event.persisted) revalidate(); };
+    const pageHide = () => { loadSequence.current += 1; };
     window.addEventListener("focus", revalidate);
     window.addEventListener("pageshow", pageShow);
     window.addEventListener("pagehide", pageHide);
@@ -153,7 +189,7 @@ export default function AlumnoView() {
   }, [ready, load]);
 
   useEffect(() => {
-    if (ready && accessExpired && enrollment?.individualAccess?.state === "active") void load();
+    if (ready && accessExpired && enrollment?.individualAccess?.state === "active") void load({ preserveView: true });
   }, [accessExpired, enrollment?.individualAccess?.state, ready, load]);
 
   useEffect(() => {
@@ -170,7 +206,7 @@ export default function AlumnoView() {
   }, [enrollment]);
 
   const toggleModule = (id: number) =>
-    setExpandedModules((prev) => (prev.includes(id) ? prev.filter((m) => m !== id) : [...prev, id]));
+    setExpandedModules((prev) => toggleExpandedModule(prev, id));
 
   const selectLesson = (lesson: Lesson) => {
     setSelectedLessonId(lesson.id);
@@ -188,7 +224,7 @@ export default function AlumnoView() {
 
   const refreshEnrollment = async (id: string) => {
     const current = await apiFetch<EnrollmentDTO>(`/api/student/enrollments/${encodeURIComponent(id)}`, { auth: true, cache: "no-store" });
-    setEnrollments((prev) => prev.map((item) => item.id === id ? { ...current, individualAccess: item.individualAccess } : item));
+    setEnrollments((prev) => reconcileEnrollments(prev, prev.map((item) => item.id === id ? { ...current, individualAccess: item.individualAccess } : item)));
     return current;
   };
 
@@ -224,7 +260,7 @@ export default function AlumnoView() {
           body: { lessonId: selectedLesson.id, completed },
         },
       );
-      setEnrollments((prev) => prev.map((item) => (item.id === updated.id ? { ...updated, individualAccess: item.individualAccess } : item)));
+      setEnrollments((prev) => reconcileEnrollments(prev, prev.map((item) => (item.id === updated.id ? { ...updated, individualAccess: item.individualAccess } : item))));
       const moduleId = updated.modules.find((mod) =>
         mod.lessons.some((lesson) => lesson.id === selectedLesson.id),
       )?.id;
@@ -262,7 +298,8 @@ export default function AlumnoView() {
     }
   };
 
-  if (!ready) return <LoadingScreen label="Verificando sesión..." />;
+  if (!ready || !session) return <LoadingScreen label="Verificando sesión..." />;
+  if (!enrollmentBelongsToSession(enrollmentSessionToken, session.token)) return <LoadingScreen label="Cargando tu aula..." />;
 
   return (
     <div className="flex h-dvh flex-col overflow-hidden" style={{ backgroundColor: "#FAF8F5", fontFamily: "'Roboto', sans-serif" }}>
