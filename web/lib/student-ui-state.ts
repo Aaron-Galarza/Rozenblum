@@ -6,6 +6,10 @@ export function togglePdfExpanded(current: boolean): boolean {
   return !current;
 }
 
+export function toggleDocumentAccordion(current: boolean): boolean {
+  return !current;
+}
+
 export function enrollmentBelongsToSession(enrollmentToken: string, activeToken: string | undefined): boolean {
   return Boolean(activeToken) && enrollmentToken === activeToken;
 }
