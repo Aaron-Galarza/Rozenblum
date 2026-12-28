@@ -32,7 +32,8 @@
   },
   "pnpm": {
     "overrides": {
-      "minimatch": "^11.0.4"
+      "minimatch": "^11.0.4",
+      "parse5": "^8.1.1"
     }
   }
 }
