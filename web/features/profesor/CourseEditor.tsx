@@ -460,7 +460,7 @@ export default function CourseEditor({
               ["Email", studentModal.student.email],
               ["Progreso", `${studentModal.student.progress}%`],
               ["Última actividad", studentModal.student.last],
-              ["Mensajes sin leer", String(studentModal.student.msgs)],
+              ["Mensajes de alumnos", String(studentModal.student.msgs)],
             ].map(([label, val]) => (
               <div key={label} className="flex items-center justify-between py-2" style={{ borderBottom: "1px solid rgba(23,59,108,0.06)" }}>
                 <span className="text-xs font-medium" style={{ color: "rgba(23,59,108,0.6)" }}>{label}</span>
@@ -528,7 +528,6 @@ export default function CourseEditor({
             {[
               { label: "Alumnos activos", value: `${students.length}` },
               { label: "Progreso promedio", value: `${averageProgress}%` },
-              { label: "Mensajes sin leer", value: `${students.reduce((s, a) => s + a.msgs, 0)}` },
               { label: "Módulos creados", value: `${modules.length}` },
             ].map(({ label, value }) => (
               <div key={label} className="p-3 rounded" style={{ backgroundColor: "#F5F5F5" }}>

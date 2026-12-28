@@ -11,13 +11,15 @@ const inputStyle: React.CSSProperties = { border: "1px solid rgba(23,59,108,0.2)
 
 type AlumnosSectionProps = {
   alumnos: AdminAlumnoDTO[];
+  total: number;
+  onLoadMore: (offset: number) => Promise<void>;
   onUpdate: (id: string, patch: { name: string; email: string; password?: string }) => Promise<void>;
   onToggleStatus: (alumno: AdminAlumnoDTO) => Promise<void>;
   onDelete: (alumno: AdminAlumnoDTO) => Promise<void>;
 };
 type ModalState = { type: "ver" | "editar"; item?: AdminAlumnoDTO } | null;
 
-export default function AlumnosSection({ alumnos, onUpdate, onToggleStatus, onDelete }: AlumnosSectionProps) {
+export default function AlumnosSection({ alumnos, total, onLoadMore, onUpdate, onToggleStatus, onDelete }: AlumnosSectionProps) {
   const [search, setSearch] = useState("");
   const [estadoFilter, setEstadoFilter] = useState("Todos");
   const [modal, setModal] = useState<ModalState>(null);
@@ -133,6 +135,7 @@ export default function AlumnosSection({ alumnos, onUpdate, onToggleStatus, onDe
           </tbody>
         </table>
       </div>
+      {alumnos.length < total && <button type="button" disabled={busy} onClick={() => void run(() => onLoadMore(alumnos.length))} className="mt-3 min-h-11 w-full rounded border px-4 text-xs font-semibold disabled:opacity-50">{busy ? "Cargando…" : `Cargar más alumnos (${alumnos.length} de ${total})`}</button>}
 
       {modal?.type === "ver" && modal.item && (
         <Modal title={modal.item.name} onClose={() => setModal(null)}>

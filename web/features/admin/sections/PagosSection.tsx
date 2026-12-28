@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { OrderDTO, OrderStatus } from "@rozenblum/shared";
 import { downloadAuthenticatedFile, errorMessage } from "../../../lib/api";
 import Toast from "../../../components/ui/Toast";
@@ -25,10 +25,19 @@ const statusBadgeStyle: Record<OrderStatus, React.CSSProperties> = {
 
 type PagosSectionProps = {
   orders: OrderDTO[];
+  totalOrders: number;
+  onLoadPage: (offset: number) => Promise<{ orders: OrderDTO[]; total: number }>;
   onStatusChange: (id: string, estado: OrderStatus, motivo: string) => Promise<void>;
 };
 
-export default function PagosSection({ orders, onStatusChange }: PagosSectionProps) {
+const PAGE_SIZE = 50;
+
+export default function PagosSection({ orders, totalOrders, onLoadPage, onStatusChange }: PagosSectionProps) {
+  const [pageOrders, setPageOrders] = useState(orders);
+  const [total, setTotal] = useState(totalOrders);
+  const [offset, setOffset] = useState(0);
+  const [pageLoading, setPageLoading] = useState(false);
+  const [pageError, setPageError] = useState("");
   const [metodoFilter, setMetodoFilter] = useState("Todos");
   const [estadoFilter, setEstadoFilter] = useState("Todos");
   const [dateFrom, setDateFrom] = useState("");
@@ -40,7 +49,7 @@ export default function PagosSection({ orders, onStatusChange }: PagosSectionPro
   const [motivo, setMotivo] = useState("");
 
 
-  const filtered = orders.filter((o) => {
+  const filtered = pageOrders.filter((o) => {
     const matchMetodo = metodoFilter === "Todos" || o.metodo === metodoFilter;
     const matchEstado = estadoFilter === "Todos" || o.estado === estadoFilter;
     const orderDate = orderDateISO(o.fecha);
@@ -52,7 +61,13 @@ export default function PagosSection({ orders, onStatusChange }: PagosSectionPro
   const exportCsv = async () => {
     setExporting(true);
     try {
-      await downloadAuthenticatedFile("/api/admin/orders/export", "ordenes-rozenblum.csv");
+      const query = new URLSearchParams();
+      if (metodoFilter !== "Todos") query.set("method", metodoFilter);
+      if (estadoFilter !== "Todos") query.set("status", estadoFilter);
+      if (dateFrom) query.set("from", dateFrom);
+      if (dateTo) query.set("to", dateTo);
+      const suffix = query.size ? `?${query.toString()}` : "";
+      await downloadAuthenticatedFile(`/api/admin/orders/export${suffix}`, "ordenes-rozenblum.csv");
     } catch (error) {
       showToast(errorMessage(error), true);
     } finally {
@@ -60,8 +75,28 @@ export default function PagosSection({ orders, onStatusChange }: PagosSectionPro
     }
   };
 
-  const metodos = ["Todos", ...Array.from(new Set(orders.map((o) => o.metodo)))];
-  const estados = ["Todos", ...Array.from(new Set(orders.map((o) => o.estado)))];
+  useEffect(() => {
+    setTotal(totalOrders);
+    if (offset === 0) setPageOrders(orders);
+  }, [orders, totalOrders, offset]);
+
+  const loadPage = async (nextOffset: number) => {
+    setPageLoading(true);
+    setPageError("");
+    try {
+      const page = await onLoadPage(nextOffset);
+      setPageOrders(page.orders);
+      setTotal(page.total);
+      setOffset(nextOffset);
+    } catch (error) {
+      setPageError(errorMessage(error));
+    } finally {
+      setPageLoading(false);
+    }
+  };
+
+  const metodos = ["Todos", "Mercado Pago", "Manual"];
+  const estados = ["Todos", ...ORDER_STATUSES, "Vencido"];
 
   const selectStyle: React.CSSProperties = { border: "1px solid rgba(23,59,108,0.2)", color: "#173B6C", backgroundColor: "#FAF8F5" };
 
@@ -111,8 +146,10 @@ export default function PagosSection({ orders, onStatusChange }: PagosSectionPro
           </button>
         )}
       </div>
+      {pageError && <p role="alert" className="mb-3 text-sm text-[#72132C]">{pageError}</p>}
       <div className="rounded-lg overflow-hidden shadow-sm" style={{ border: "1px solid rgba(23,59,108,0.08)" }}>
-        <table className="w-full text-xs">
+        <div className="overflow-x-auto">
+        <table className="w-full min-w-[760px] text-xs">
           <thead><tr style={{ backgroundColor: "#173B6C" }}>
             {["Número", "Alumno", "Curso", "Monto", "Fecha", "Método", "Estado"].map((h) => (
               <th key={h} className="px-4 py-3 text-left font-medium" style={{ color: "#FAF8F5" }}>{h}</th>
@@ -157,6 +194,14 @@ export default function PagosSection({ orders, onStatusChange }: PagosSectionPro
             ))}
           </tbody>
         </table>
+        </div>
+      </div>
+      <div className="mt-3 flex flex-wrap items-center justify-between gap-3 text-xs text-[#64748b]">
+        <span>{total ? `${offset + 1}–${Math.min(offset + pageOrders.length, total)} de ${total} órdenes` : "0 órdenes"}</span>
+        <div className="flex gap-2">
+          <button type="button" disabled={pageLoading || offset === 0} onClick={() => void loadPage(Math.max(0, offset - PAGE_SIZE))} className="min-h-11 rounded border px-3 disabled:opacity-40">Anterior</button>
+          <button type="button" disabled={pageLoading || offset + pageOrders.length >= total} onClick={() => void loadPage(offset + PAGE_SIZE)} className="min-h-11 rounded border px-3 disabled:opacity-40">{pageLoading ? "Cargando…" : "Siguiente"}</button>
+        </div>
       </div>
 
       {toast && <Toast message={toast.text} error={toast.error} />}

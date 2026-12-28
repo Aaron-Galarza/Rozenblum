@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import type { AdminOverviewDTO, ArchivedCourseDTO, CourseDTO, CourseDetailDTO, OrderStatus } from "@rozenblum/shared";
+import type { AdminAlumnoDTO, AdminOverviewDTO, AdminProfesorDTO, ArchivedCourseDTO, CourseDTO, CourseDetailDTO, OrderDTO, OrderStatus } from "@rozenblum/shared";
 import type { AdminSection } from "../../types";
 import { NAV_ITEMS } from "./nav";
 import { IconAdminNav, IconBell } from "../../components/icons";
@@ -34,13 +34,21 @@ export default function AdminView() {
   const [readNotificationIds, setReadNotificationIds] = useState<string[]>([]);
   const notificationsRef = useRef<HTMLDivElement>(null);
   const [overview, setOverview] = useState<AdminOverviewDTO | null>(null);
+  const [userTotals, setUserTotals] = useState({ alumnos: 0, profesores: 0 });
+  const [ordersTotal, setOrdersTotal] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
   const load = useCallback(async () => {
     setError("");
     try {
-      setOverview(await apiFetch<AdminOverviewDTO>("/api/admin/overview", { auth: true }));
+      const { data, meta } = await apiFetchWithMeta<AdminOverviewDTO>("/api/admin/overview", { auth: true });
+      setOverview(data);
+      setOrdersTotal(Number(meta.headers.get("x-total-orders") ?? data.orders.length));
+      setUserTotals({
+        alumnos: Number(meta.headers.get("x-total-students") ?? data.alumnos.length),
+        profesores: Number(meta.headers.get("x-total-professors") ?? data.profesores.length),
+      });
     } catch (err) {
       setError(errorMessage(err));
     }
@@ -211,6 +219,11 @@ export default function AdminView() {
               {section === "profesores" && (
                 <ProfesoresSection
                   profesores={overview.profesores}
+                  total={userTotals.profesores}
+                  onLoadMore={async (offset) => {
+                    const { data } = await apiFetchWithMeta<AdminProfesorDTO[]>(`/api/admin/users?role=profesor&limit=50&offset=${offset}`, { auth: true });
+                    setOverview((current) => current ? { ...current, profesores: [...current.profesores, ...data] } : current);
+                  }}
                   onCreate={async ({ name, email, password, img }) => {
                     await apiFetch("/api/admin/users", { method: "POST", auth: true, body: { role: "profesor", name, email, password, ...(img ? { img } : {}) } });
                     await load();
@@ -234,6 +247,11 @@ export default function AdminView() {
               {section === "alumnos" && (
                 <AlumnosSection
                   alumnos={overview.alumnos}
+                  total={userTotals.alumnos}
+                  onLoadMore={async (offset) => {
+                    const { data } = await apiFetchWithMeta<AdminAlumnoDTO[]>(`/api/admin/users?role=alumno&limit=50&offset=${offset}`, { auth: true });
+                    setOverview((current) => current ? { ...current, alumnos: [...current.alumnos, ...data] } : current);
+                  }}
                   onUpdate={async (id, patch) => {
                     await apiFetch(`/api/admin/users/${id}`, { method: "PATCH", auth: true, body: patch });
                     await load();
@@ -315,6 +333,11 @@ export default function AdminView() {
               {section === "pagos" && (
                 <PagosSection
                   orders={overview.orders}
+                  totalOrders={ordersTotal}
+                  onLoadPage={async (offset) => {
+                    const { data, meta } = await apiFetchWithMeta<OrderDTO[]>(`/api/admin/orders?limit=50&offset=${offset}`, { auth: true });
+                    return { orders: data, total: Number(meta.headers.get("x-total-count") ?? data.length) };
+                  }}
                   onStatusChange={async (id: string, estado: OrderStatus, motivo: string) => {
                     await apiFetch(`/api/admin/orders/${id}`, { method: "PATCH", auth: true, body: { estado, motivo } });
                     await load();

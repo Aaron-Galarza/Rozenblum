@@ -9,7 +9,6 @@ type ProfesorDashboardProps = {
     activeStudents: number;
     averageProgress: number;
     newEnrollments: number;
-    unreadMessages: number;
   };
   onOpenCourse: (courseId: number) => void;
 };
@@ -25,7 +24,6 @@ export default function ProfesorDashboard({ courses, stats, onOpenCourse }: Prof
           { label: "Alumnos Activos", value: String(stats.activeStudents), sub: "Total de estudiantes inscritos" },
           { label: "Progreso Promedio", value: `${stats.averageProgress}%`, sub: "Completion rate de alumnos", bar: true },
           { label: "Nuevas Inscripciones", value: String(stats.newEnrollments), sub: "Últimos 7 días" },
-          { label: "Mensajes sin Leer", value: String(stats.unreadMessages), sub: "De tus alumnos" },
         ].map(({ label, value, sub, bar }) => (
           <div key={label} className="min-w-0 rounded-lg p-3 shadow-sm sm:p-6" style={{ backgroundColor: "#FFFFFF", border: "1px solid rgba(23,59,108,0.08)" }}>
             <p className="mb-1 break-words text-3xl font-light sm:text-4xl" style={{ color: "#B58A43", fontFamily: "'Cormorant Garamond', serif" }}>{value}</p>

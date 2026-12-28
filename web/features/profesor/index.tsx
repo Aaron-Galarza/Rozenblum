@@ -256,7 +256,6 @@ export default function ProfesorView() {
                 activeStudents: dashboard?.activeStudents ?? 0,
                 averageProgress: dashboard?.averageProgress ?? 0,
                 newEnrollments: dashboard?.newEnrollments ?? 0,
-                unreadMessages: dashboard?.unreadMessages ?? 0,
               }}
               onOpenCourse={(courseId) => void openCourse(courseId)}
             />

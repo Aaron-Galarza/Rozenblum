@@ -2,6 +2,23 @@ import type { Response } from "express";
 import { getRepositories } from "../repositories/index.js";
 
 type ExportKind = "orders" | "enrollments";
+export type OrderExportFilters = {
+  method?: string;
+  status?: string;
+  from?: string;
+  to?: string;
+};
+
+export function matchesOrderExportFilters(
+  order: { metodo: string; estado: string; createdAt: string },
+  filters: OrderExportFilters,
+): boolean {
+  const day = order.createdAt.slice(0, 10);
+  return (!filters.method || order.metodo === filters.method) &&
+    (!filters.status || order.estado === filters.status) &&
+    (!filters.from || day >= filters.from) &&
+    (!filters.to || day <= filters.to);
+}
 
 /** Quote every field and neutralize spreadsheet formulas from user input. */
 function csvCell(value: string | number | undefined): string {
@@ -29,7 +46,11 @@ async function writeRow(res: Response, row: string): Promise<void> {
 }
 
 /** Full CSV export with bounded memory and the same visibility rules as admin lists. */
-export async function streamAdminExport(res: Response, kind: ExportKind): Promise<void> {
+export async function streamAdminExport(
+  res: Response,
+  kind: ExportKind,
+  filters: OrderExportFilters = {},
+): Promise<void> {
   const repos = getRepositories();
   res.setHeader("Content-Type", "text/csv; charset=utf-8");
   res.setHeader("Content-Disposition", `attachment; filename="rozenblum-${kind}.csv"`);
@@ -43,6 +64,7 @@ export async function streamAdminExport(res: Response, kind: ExportKind): Promis
     ]));
     for await (const order of repos.orders.iterateVisibleForAdmin()) {
       if (res.destroyed) break;
+      if (!matchesOrderExportFilters(order, filters)) continue;
       await writeRow(res, csvRow([
         order.id, order.externalReference, order.alumno, order.email, order.curso,
         order.courseId, order.montoCents, order.estado, order.createdAt,

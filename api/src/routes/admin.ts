@@ -20,7 +20,7 @@ import {
   updateAdminUser,
 } from "../services/admin.js";
 import { listAdminEvents } from "../services/audit.js";
-import { streamAdminExport } from "../services/admin-export.js";
+import { streamAdminExport, type OrderExportFilters } from "../services/admin-export.js";
 import {
   getAdminOverview,
   listAdminEnrollments,
@@ -146,9 +146,29 @@ adminRouter.get(
   }),
 );
 
-const exportCsv = (kind: "orders" | "enrollments") => asyncRoute(async (_req, res) => {
+const exportCsv = (kind: "orders" | "enrollments") => asyncRoute(async (req, res) => {
+  const filters: OrderExportFilters = {};
+  if (kind === "orders") {
+    for (const key of ["from", "to"] as const) {
+      const value = req.query[key];
+      if (value !== undefined && (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value))) {
+        throw badRequest("El rango de fechas del CSV no es válido.");
+      }
+      if (typeof value === "string") filters[key] = value;
+    }
+    for (const key of ["method", "status"] as const) {
+      const value = req.query[key];
+      if (value !== undefined && (typeof value !== "string" || value.length > 80)) {
+        throw badRequest("El filtro del CSV no es válido.");
+      }
+      if (typeof value === "string" && value) filters[key] = value;
+    }
+    if (filters.from && filters.to && filters.from > filters.to) {
+      throw badRequest("El rango de fechas del CSV no es válido.");
+    }
+  }
   try {
-    await streamAdminExport(res, kind);
+    await streamAdminExport(res, kind, filters);
   } catch (error) {
     if (res.headersSent) { res.destroy(error as Error); return; }
     throw error;
