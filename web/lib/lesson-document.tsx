@@ -2,12 +2,12 @@
 
 import { BlockNoteSchema, defaultProps } from "@blocknote/core";
 import { createReactBlockSpec } from "@blocknote/react";
-import { useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 import type { LessonBlockDTO, RichLessonDocument } from "@rozenblum/shared";
 import { apiFetch, getSession } from "./api";
 import { safeHttpUrl } from "./safe-url";
 import { useModalA11y } from "./use-modal-a11y";
-import { togglePdfExpanded } from "./student-ui-state";
+import { toggleDocumentAccordion, togglePdfExpanded } from "./student-ui-state";
 
 export function youtubeId(value: string): string | null {
   try {
@@ -91,13 +91,15 @@ function ProtectedMaterialCard({ courseId, resourceId, name, contentType }: { co
   const [expiresAt, setExpiresAt] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
-  const [expanded, setExpanded] = useState(false);
+  const [isOpen, setIsOpen] = useState(false);
+  const [fullscreen, setFullscreen] = useState(false);
+  const panelId = useId();
   const viewerRef = useRef<HTMLDivElement>(null);
   const closeExpanded = () => {
     if (document.fullscreenElement === viewerRef.current) void document.exitFullscreen?.().catch(() => undefined);
-    setExpanded(false);
+    setFullscreen(false);
   };
-  const viewerDialogRef = useModalA11y<HTMLDivElement>(closeExpanded, expanded);
+  const viewerDialogRef = useModalA11y<HTMLDivElement>(closeExpanded, fullscreen);
   const refresh = async () => {
     setLoading(true);
     setError("");
@@ -117,18 +119,29 @@ function ProtectedMaterialCard({ courseId, resourceId, name, contentType }: { co
       setLoading(false);
     }
   };
+  const toggleAccordion = () => {
+    const opening = !isOpen;
+    setIsOpen(toggleDocumentAccordion(isOpen));
+    if (opening && isPdf && !temporaryUrl && !loading) void refresh();
+    if (!opening && fullscreen) closeExpanded();
+  };
   const isPdf = contentType === "application/pdf";
   const extension = name.split(".").pop()?.toUpperCase() || "FILE";
   return <div className="my-3 w-full min-w-0 overflow-hidden rounded-lg border border-[#d8c6aa] bg-white p-3 text-[#173B6C]">
     <div className="flex flex-wrap items-center gap-3">
       <span aria-hidden="true" className="flex h-10 w-10 shrink-0 items-center justify-center bg-[#f4ead8] text-[10px] font-bold text-[#9A7435]">{extension}</span>
-      <strong className="min-w-0 flex-1 break-words text-sm">{name || "PDF del curso"}</strong>
+      <button type="button" onClick={toggleAccordion} aria-expanded={isOpen} aria-controls={panelId} className="flex min-h-11 min-w-0 flex-1 items-center justify-between gap-3 rounded px-2 text-left text-sm font-semibold hover:bg-[#faf8f5] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#B58A43]">
+        <span className="min-w-0 break-words">{name || "PDF del curso"}</span>
+        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className={`h-4 w-4 shrink-0 transition-transform ${isOpen ? "rotate-180" : ""}`}><path d="m6 9 6 6 6-6" /></svg>
+      </button>
       <button type="button" onClick={() => void refresh()} disabled={loading} className="min-h-11 rounded border border-[#173B6C] px-3 text-sm font-medium disabled:opacity-60">
-        {loading ? "Cargando…" : temporaryUrl ? "Renovar acceso" : isPdf ? "Abrir PDF" : "Preparar descarga"}
+        {loading ? "Cargando…" : temporaryUrl ? "Renovar acceso" : isPdf ? "Obtener acceso" : "Preparar descarga"}
       </button>
     </div>
-    {error && <p role="alert" className="mt-2 text-sm text-[#72132C]">{error} <button type="button" onClick={() => void refresh()} className="min-h-11 underline">Reintentar</button></p>}
-    {temporaryUrl && <>
+    <div id={panelId} hidden={!isOpen}>
+      {isOpen && error && <p role="alert" className="mt-2 text-sm text-[#72132C]">{error} <button type="button" onClick={() => void refresh()} className="min-h-11 underline">Reintentar</button></p>}
+      {isOpen && loading && !temporaryUrl && <p className="mt-2 text-sm text-[#64748b]">Preparando el documento…</p>}
+      {temporaryUrl && <>
       <p className="mt-2 text-xs text-[#64748b]">Enlace temporal hasta {new Intl.DateTimeFormat("es-AR", { timeStyle: "short", timeZone: "America/Argentina/Buenos_Aires" }).format(new Date(expiresAt))}. Si vence, renová el acceso.</p>
       {isPdf
         ? <>
@@ -137,38 +150,39 @@ function ProtectedMaterialCard({ courseId, resourceId, name, contentType }: { co
               viewerRef.current = node;
               viewerDialogRef.current = node;
             }}
-            role={expanded ? "dialog" : undefined}
-            aria-modal={expanded || undefined}
+            role={fullscreen ? "dialog" : undefined}
+            aria-modal={fullscreen || undefined}
             aria-label={`${name || "PDF del curso"} — visor ampliado`}
-            tabIndex={expanded ? -1 : undefined}
-            className={expanded
+            tabIndex={fullscreen ? -1 : undefined}
+            className={fullscreen
               ? "fixed inset-0 z-[1000] flex min-h-0 flex-col bg-[#17212f] p-2 sm:p-4"
               : "mt-3 flex min-h-0 flex-col overflow-hidden rounded border border-[#e5ded2] bg-white"}
           >
-            <div className={`flex shrink-0 items-center justify-between gap-2 ${expanded ? "pb-2 text-white" : "border-b border-[#e5ded2] px-3 py-2 text-[#173B6C]"}`}>
+            <div className={`flex shrink-0 items-center justify-between gap-2 ${fullscreen ? "pb-2 text-white" : "border-b border-[#e5ded2] px-3 py-2 text-[#173B6C]"}`}>
               <span className="min-w-0 truncate text-sm font-medium">{name || "PDF del curso"}</span>
               <div className="flex shrink-0 items-center gap-2">
-                {expanded && <button type="button" onClick={() => {
+                {fullscreen && <button type="button" onClick={() => {
                   const target = viewerRef.current as (HTMLDivElement & { requestFullscreen?: () => Promise<void> }) | null;
                   void target?.requestFullscreen?.().catch(() => undefined);
                 }} className="min-h-10 rounded border border-white/40 px-3 text-xs font-medium focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#B58A43]">Pantalla completa</button>}
-              <button type="button" onClick={() => expanded ? closeExpanded() : setExpanded((value) => togglePdfExpanded(value))} aria-label={expanded ? "Reducir visor PDF" : "Ampliar visor PDF"} className="min-h-10 rounded border border-current px-3 text-xs font-medium focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#B58A43]">
-                  {expanded ? "Volver al curso" : "Ampliar PDF"}
+                <button type="button" onClick={() => fullscreen ? closeExpanded() : setFullscreen((value) => togglePdfExpanded(value))} aria-label={fullscreen ? "Reducir visor PDF" : "Ampliar visor PDF"} className="min-h-10 rounded border border-current px-3 text-xs font-medium focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#B58A43]">
+                  {fullscreen ? "Volver al curso" : "Ampliar PDF"}
                 </button>
               </div>
             </div>
-            <iframe title={name || "PDF del curso"} src={temporaryUrl} referrerPolicy="no-referrer" className={expanded ? "min-h-0 flex-1 w-full rounded bg-white" : "h-[65dvh] min-h-96 w-full bg-white sm:h-[70dvh]"} />
+            <iframe title={name || "PDF del curso"} src={temporaryUrl} referrerPolicy="no-referrer" className={fullscreen ? "min-h-0 flex-1 w-full rounded bg-white" : "h-[65dvh] min-h-96 w-full bg-white sm:h-[70dvh]"} />
           </div>
         </>
         : <a href={temporaryUrl} target="_blank" rel="noopener noreferrer" className="mt-3 inline-flex min-h-11 items-center rounded bg-[#173B6C] px-4 text-sm font-semibold text-white">Descargar archivo</a>}
-    </>}
+      </>}
+    </div>
   </div>;
 }
 
 const FileBlock = createReactBlockSpec(
   { type: "file", propSchema: { backgroundColor: defaultProps.backgroundColor, name: { default: "" }, url: { default: "" }, caption: { default: "" }, protectedResourceId: { default: "" }, contentType: { default: "" }, size: { default: 0, type: "number" }, courseId: { default: 0, type: "number" } }, content: "none" },
   { render: ({ block }) => block.props.protectedResourceId
-    ? <ProtectedMaterialCard courseId={Number(block.props.courseId)} resourceId={block.props.protectedResourceId} name={block.props.name} contentType={block.props.contentType} />
+    ? <ProtectedMaterialCard key={`${block.id}:${block.props.protectedResourceId}`} courseId={Number(block.props.courseId)} resourceId={block.props.protectedResourceId} name={block.props.name} contentType={block.props.contentType} />
     : <ExternalFileCard url={block.props.url} name={block.props.name} caption={block.props.caption} /> },
 );
 

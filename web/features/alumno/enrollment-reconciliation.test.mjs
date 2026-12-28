@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { reconcileEnrollments } from "./enrollment-reconciliation.ts";
-import { enrollmentBelongsToSession, toggleExpandedModule, togglePdfExpanded } from "../../lib/student-ui-state.ts";
+import { enrollmentBelongsToSession, toggleDocumentAccordion, toggleExpandedModule, togglePdfExpanded } from "../../lib/student-ui-state.ts";
 
 const sample = () => [{
   id: "enrollment-1",
@@ -62,6 +62,19 @@ test("PDF viewer expands and closes without changing its mounted document", () =
   assert.equal(expanded, true);
   assert.equal(togglePdfExpanded(expanded), false);
   assert.equal(mountedIframe.source, "signed-private-url");
+});
+
+test("document accordions open, close, reopen, and remain independent", () => {
+  const opened = new Map([["request-id", false], ["certificate-id", false]]);
+  opened.set("request-id", toggleDocumentAccordion(opened.get("request-id")));
+  assert.equal(opened.get("request-id"), true);
+  assert.equal(opened.get("certificate-id"), false);
+  opened.set("request-id", toggleDocumentAccordion(opened.get("request-id")));
+  assert.equal(opened.get("request-id"), false);
+  opened.set("request-id", toggleDocumentAccordion(opened.get("request-id")));
+  opened.set("certificate-id", toggleDocumentAccordion(opened.get("certificate-id")));
+  assert.equal(opened.get("request-id"), true);
+  assert.equal(opened.get("certificate-id"), true);
 });
 
 test("private enrollment state is hidden after logout or a different session becomes active", () => {
