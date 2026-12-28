@@ -28,6 +28,7 @@ const password = "test-password-12345";
 const studentDni = "30123456";
 const studentEmail = "student@example.test";
 const teacherEmail = "teacher@example.test";
+const otherTeacherEmail = "other-teacher@example.test";
 const adminEmail = "admin@example.test";
 const futureCourseExpiry = "2099-12-31";
 const repositories = createMockRepositories({
@@ -117,6 +118,7 @@ before(async () => {
   for (const [role, email] of [
     ["alumno", studentEmail],
     ["profesor", teacherEmail],
+    ["profesor", otherTeacherEmail],
     ["admin", adminEmail],
   ] as const) {
     await repositories.users.create({
@@ -554,6 +556,34 @@ test("student progress unlocks modules and teacher edits stay role guarded", asy
   assert.equal(teacher.status, 200);
   const forbidden = await api(server.baseUrl, `/api/teacher/courses/${courseId}`, { token: studentToken });
   assert.equal(forbidden.status, 403);
+});
+
+test("assigned teachers can update only managed course covers using gallery URLs", async () => {
+  const teacherToken = await login("profesor", teacherEmail);
+  const otherTeacherToken = await login("profesor", otherTeacherEmail);
+  const image = "https://res.cloudinary.com/test-cloud/image/upload/v1/Rozenblum/courses/teacher-cover.jpg";
+  const path = `/api/teacher/courses/${courseId}`;
+  const updated = await api<{ data: { img: string; slug: string } }>(server.baseUrl, path, {
+    method: "PATCH", token: teacherToken, body: JSON.stringify({ img: image }),
+  });
+  assert.equal(updated.status, 200);
+  assert.equal(updated.body.data.img, image);
+
+  const visible = await api<{ data: { id: number; img: string; slug: string }[] }>(server.baseUrl, "/api/courses");
+  assert.equal(visible.body.data.find((item) => item.id === courseId)?.img, image);
+  const detail = await api<{ data: { course: { img: string } } }>(server.baseUrl, `/api/courses/${updated.body.data.slug}`);
+  assert.equal(detail.body.data.course.img, image);
+
+  const foreign = await api(server.baseUrl, path, {
+    method: "PATCH", token: otherTeacherToken, body: JSON.stringify({ img: image }),
+  });
+  assert.equal(foreign.status, 403);
+  const arbitrary = await api(server.baseUrl, path, {
+    method: "PATCH", token: teacherToken, body: JSON.stringify({ img: "https://example.test/cover.jpg" }),
+  });
+  assert.equal(arbitrary.status, 400);
+  const unchanged = await api<{ data: { course: { img: string } } }>(server.baseUrl, path, { token: teacherToken });
+  assert.equal(unchanged.body.data.course.img, image);
 });
 
 test("expired, revoked and missing enrollments cannot reach classroom content", async () => {
@@ -1362,13 +1392,21 @@ test("YouTube URL parsing only accepts known video hosts and IDs", () => {
 test("student and teacher can exchange messages on an active enrollment", async () => {
   const studentToken = await login("alumno", studentEmail);
   const teacherToken = await login("profesor", teacherEmail);
-  const sent = await api<{ data: { text: string }[] }>(
+  const sent = await api<{ data: { id: string; text: string }[] }>(
     server.baseUrl, `/api/student/enrollments/${enrollmentId}/messages`, {
       method: "POST", token: studentToken, body: JSON.stringify({ text: "Test question" }),
     },
   );
   assert.equal(sent.status, 201);
   assert.equal(sent.body.data.at(-1)?.text, "Test question");
+  const dashboard = await api<{ data: { notifications: { id: string; courseId: number; enrollmentId?: string; preview?: string }[] } }>(
+    server.baseUrl, "/api/teacher/dashboard", { token: teacherToken },
+  );
+  const messageNotification = dashboard.body.data.notifications.find((item) =>
+    item.id === `msg_${sent.body.data.at(-1)?.id}`);
+  assert.equal(messageNotification?.courseId, courseId);
+  assert.equal(messageNotification?.enrollmentId, enrollmentId);
+  assert.equal(messageNotification?.preview, "Test question");
   const conversations = await api<{ data: { id: string }[] }>(server.baseUrl, "/api/teacher/conversations", { token: teacherToken });
   assert.equal(conversations.status, 200);
   const conversationId = conversations.body.data[0]?.id;
@@ -1399,6 +1437,7 @@ test("student and teacher can exchange messages on an active enrollment", async 
 test("chat sockets notify both participants and reject unauthorized subscriptions", async () => {
   const studentToken = await login("alumno", studentEmail);
   const teacherToken = await login("profesor", teacherEmail);
+  const otherTeacherToken = await login("profesor", otherTeacherEmail);
   const url = server.baseUrl.replace(/^http:/, "ws:") + "/api/chat/socket";
   const options = { origin: "http://localhost:3000" };
   const subscribe = async (token: string, path: string) => {
@@ -1413,6 +1452,8 @@ test("chat sockets notify both participants and reject unauthorized subscription
   const teacherPath = `/api/teacher/courses/${courseId}/students/${enrollmentId}/messages`;
   const student = await subscribe(studentToken, studentPath);
   const teacher = await subscribe(teacherToken, teacherPath);
+  const teacherNotifications = await subscribe(teacherToken, "/api/teacher/notifications");
+  const otherTeacherNotifications = await subscribe(otherTeacherToken, "/api/teacher/notifications");
   try {
     const heartbeat = once(teacher, "message");
     teacher.send(JSON.stringify({ type: "ping" }));
@@ -1420,6 +1461,10 @@ test("chat sockets notify both participants and reject unauthorized subscription
 
     const studentNotice = once(student, "message");
     const teacherNotice = once(teacher, "message");
+    const notificationNotice = once(teacherNotifications, "message");
+    let leakedNotification = false;
+    const onOtherTeacherMessage = () => { leakedNotification = true; };
+    otherTeacherNotifications.on("message", onOtherTeacherMessage);
     const sent = await api(server.baseUrl, studentPath, {
       method: "POST", token: studentToken, body: JSON.stringify({ text: "Live notification" }),
     });
@@ -1432,6 +1477,15 @@ test("chat sockets notify both participants and reject unauthorized subscription
     assert.equal(studentMessage.message.from, "me");
     assert.equal(teacherMessage.message.from, "prof");
     assert.equal(studentMessage.message.id, teacherMessage.message.id);
+    const notification = JSON.parse(String((await notificationNotice)[0]));
+    assert.equal(notification.type, "notification");
+    assert.equal(notification.notification.enrollmentId, enrollmentId);
+    assert.equal(notification.notification.courseId, courseId);
+    assert.equal(notification.notification.text, "Nuevo mensaje de Test alumno");
+    assert.equal(notification.notification.preview, "Live notification");
+    await new Promise((resolve) => setTimeout(resolve, 40));
+    otherTeacherNotifications.off("message", onOtherTeacherMessage);
+    assert.equal(leakedNotification, false);
 
     const studentReplyNotice = once(student, "message");
     const teacherReplyNotice = once(teacher, "message");
@@ -1461,6 +1515,8 @@ test("chat sockets notify both participants and reject unauthorized subscription
   } finally {
     student.close();
     teacher.close();
+    teacherNotifications.close();
+    otherTeacherNotifications.close();
   }
 });
 

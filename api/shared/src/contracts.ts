@@ -588,6 +588,9 @@ export type TeacherNotificationDTO = {
   icon: "enrollment" | "message";
   text: string;
   time: string;
+  enrollmentId?: string;
+  courseTitle?: string;
+  preview?: string;
 };
 
 export type TeacherDashboardDTO = {

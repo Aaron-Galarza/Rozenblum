@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import type { LessonBlockDTO, LessonType, RichLessonDocument } from "@rozenblum/shared";
 import type { EditableModule, EditableLesson, ProfesorStudent, SortDir } from "../../types";
@@ -10,6 +10,7 @@ import Toast from "../../components/ui/Toast";
 import { useToast } from "../../lib/use-toast";
 import { useLiveChat } from "../../lib/use-live-chat";
 import ChatMessageBubble from "../../components/ui/ChatMessageBubble";
+import ImagePicker from "../../components/ui/ImagePicker";
 import { useChatScroll } from "../../lib/use-chat-scroll";
 import { canRetryEditorOperation, editorErrorMessage, newIdempotencyKey } from "../../lib/editor-operations";
 
@@ -23,6 +24,8 @@ type CourseEditorProps = {
   published: boolean;
   modules: EditableModule[];
   students: ProfesorStudent[];
+  initialChatEnrollmentId?: string | null;
+  onInitialChatOpened?: () => void;
   expandedModules: number[];
   sortCol: string;
   sortDir: SortDir;
@@ -52,6 +55,8 @@ export default function CourseEditor({
   published,
   modules,
   students,
+  initialChatEnrollmentId,
+  onInitialChatOpened,
   expandedModules,
   sortCol,
   sortDir,
@@ -82,7 +87,8 @@ export default function CourseEditor({
   const [renaming, setRenaming] = useState<{ id: number; title: string } | null>(null);
   const [statsOpen, setStatsOpen] = useState(false);
   const [courseEditOpen, setCourseEditOpen] = useState(false);
-  const [courseForm, setCourseForm] = useState({ title: courseTitle, description: courseDescription });
+  const [courseForm, setCourseForm] = useState({ title: courseTitle, description: courseDescription, img: courseImage });
+  const [imageUploading, setImageUploading] = useState(false);
   const { toast, showToast } = useToast();
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
@@ -95,6 +101,15 @@ export default function CourseEditor({
     error: chatError, connectionState: chatConnectionState,
     sendMessage: postChatMessage, retry: retryChat } = useLiveChat(chatPath);
   const chatScroll = useChatScroll<HTMLDivElement>(chatMessages, chatPath);
+
+  useEffect(() => {
+    if (!initialChatEnrollmentId) return;
+    const student = students.find((item) => item.id === initialChatEnrollmentId);
+    if (!student) return;
+    setChatInput("");
+    setStudentModal({ type: "chat", student });
+    onInitialChatOpened?.();
+  }, [initialChatEnrollmentId, onInitialChatOpened, students]);
 
   const run = async (
     action: () => Promise<void>,
@@ -168,7 +183,7 @@ export default function CourseEditor({
         <div className="flex flex-wrap gap-2">
           <button
             disabled={busy}
-            onClick={() => { setCourseForm({ title: courseTitle, description: courseDescription }); setCourseEditOpen(true); }}
+            onClick={() => { setCourseForm({ title: courseTitle, description: courseDescription, img: courseImage }); setCourseEditOpen(true); }}
             className="min-h-11 px-4 py-2 text-xs font-medium tracking-wide border transition-all hover:opacity-70 disabled:opacity-50"
             style={{ color: "#173B6C", borderColor: "#173B6C" }}
           >
@@ -547,20 +562,24 @@ export default function CourseEditor({
             <input id="teacher-course-title" disabled={busy} value={courseForm.title} maxLength={180} onChange={(e) => setCourseForm((prev) => ({ ...prev, title: e.target.value }))} className="min-h-11 w-full border px-3 py-2 text-sm disabled:opacity-60" />
             <label className="block text-xs font-medium" htmlFor="teacher-course-description">Descripción</label>
             <textarea id="teacher-course-description" disabled={busy} value={courseForm.description} maxLength={2000} onChange={(e) => setCourseForm((prev) => ({ ...prev, description: e.target.value }))} className="w-full border px-3 py-2 text-sm disabled:opacity-60" rows={4} />
-            <div className="rounded border border-[#e5ded2] p-3">
-              <p className="mb-2 text-xs font-medium text-[#173B6C]">Imagen actual del curso</p>
-              {courseImage ? <img src={courseImage} alt={courseTitle} className="aspect-video max-h-40 w-full rounded object-cover" /> : <p className="text-xs text-[#64748b]">Este curso no tiene imagen cargada.</p>}
-              <p className="mt-2 text-xs text-[#64748b]">La edición de imágenes está pausada hasta definir el almacenamiento.</p>
-            </div>
+            <ImagePicker
+              category="courses"
+              label="Imagen de portada"
+              value={courseForm.img}
+              onChange={(img) => setCourseForm((prev) => ({ ...prev, img }))}
+              onUploadStateChange={setImageUploading}
+            />
+            {imageUploading && <p role="status" className="text-xs text-[#173B6C]">Subiendo y validando la imagen…</p>}
+            <p className="text-xs text-[#64748b]">La portada se aplica al curso cuando guardes los cambios. Si falla el guardado, podés reintentar sin volver a subirla.</p>
           </div>
           <div className="flex flex-col gap-2 sm:flex-row">
-            <button type="button" disabled={busy} onClick={() => {
+            <button type="button" disabled={busy || imageUploading} onClick={() => {
               if (courseForm.title.trim().length < 3 || courseForm.description.trim().length < 3) {
                 showToast("Ingresá un título y una descripción válidos.", true);
                 return;
               }
-              void run(async () => { await onUpdateCourse({ title: courseForm.title.trim(), description: courseForm.description.trim() }); setCourseEditOpen(false); }, "✓ Curso actualizado", { pending: "Guardando curso…", retryable: true });
-            }} className="min-h-11 flex-1 py-2.5 text-xs font-bold disabled:opacity-60" style={{ backgroundColor: "#B58A43", color: "#173B6C" }}>{busy ? "GUARDANDO…" : "GUARDAR"}</button>
+              void run(async () => { await onUpdateCourse({ title: courseForm.title.trim(), description: courseForm.description.trim(), img: courseForm.img }); setCourseEditOpen(false); }, "✓ Curso actualizado", { pending: "Guardando título, descripción e imagen…", retryable: true });
+            }} className="min-h-11 flex-1 py-2.5 text-xs font-bold disabled:opacity-60" style={{ backgroundColor: "#B58A43", color: "#173B6C" }}>{imageUploading ? "SUBIENDO IMAGEN…" : busy ? "GUARDANDO…" : "GUARDAR"}</button>
             <button type="button" disabled={busy} onClick={() => setCourseEditOpen(false)} className="min-h-11 flex-1 border py-2.5 text-xs disabled:opacity-50">CANCELAR</button>
           </div>
         </Modal>

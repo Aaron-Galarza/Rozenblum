@@ -26,6 +26,8 @@ import {
   orderToDTO,
 } from "./mappers.js";
 import { canManageCourse, loadManagedCourse } from "./courses.js";
+import { authorizeChatEnrollment } from "./chat.js";
+import { ApiError } from "../lib/http.js";
 import { adminEnrollmentAccess, loadAdminAccessBatch, type EffectiveAdminAccess } from "./admin-enrollment-access.js";
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -110,11 +112,21 @@ export async function getTeacherDashboard(user: StoredUser): Promise<TeacherDash
   const averageProgress = averageProgressFor(courses, enrollments);
 
   const conversations = await repos.conversations.listByTeacher(user.email);
-  const studentMessages = conversations.filter((conversation) => {
-    if (!courseIds.has(conversation.courseId)) return false;
+  const studentMessages = (await Promise.all(conversations.map(async (conversation) => {
+    if (!courseIds.has(conversation.courseId)) return null;
     const last = conversation.messages.at(-1);
-    return last ? isStudentMessage(last) : false;
-  });
+    const enrollment = enrollments.find((item) => item.courseId === conversation.courseId &&
+      item.studentEmail.toLowerCase() === conversation.studentEmail.toLowerCase());
+    const course = courses.find((item) => item.legacyId === conversation.courseId);
+    if (!enrollment || !course || !last || !isStudentMessage(last)) return null;
+    try {
+      await authorizeChatEnrollment(course, enrollment);
+      return conversation;
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 403) return null;
+      throw error;
+    }
+  }))).filter((item): item is NonNullable<typeof item> => item !== null);
   const unreadMessages = studentMessages.length;
 
   const teacherCourses: TeacherCourseDTO[] = courses.map((course) => {
@@ -143,13 +155,23 @@ export async function getTeacherDashboard(user: StoredUser): Promise<TeacherDash
     });
   }
 
-  for (const conversation of studentMessages.slice(0, 2)) {
+  const enrollmentByConversation = new Map(enrollments.map((enrollment) =>
+    [`${enrollment.courseId}:${enrollment.studentEmail.toLowerCase()}`, enrollment]));
+  for (const conversation of studentMessages
+    .sort((a, b) => (b.messages.at(-1)?.createdAt ?? "").localeCompare(a.messages.at(-1)?.createdAt ?? ""))
+    .slice(0, 10)) {
+    const last = conversation.messages.at(-1)!;
+    const enrollment = enrollmentByConversation.get(`${conversation.courseId}:${conversation.studentEmail.toLowerCase()}`);
+    if (!enrollment) continue;
     notifications.push({
-      id: `msg_${conversation.id}`,
+      id: `msg_${last.id}`,
       courseId: conversation.courseId,
       icon: "message",
       text: `Nuevo mensaje de ${conversation.studentName}`,
-      time: formatTime(conversation.messages.at(-1)?.createdAt ?? new Date().toISOString()),
+      time: formatTime(last.createdAt),
+      enrollmentId: enrollment.id,
+      courseTitle: courses.find((course) => course.legacyId === conversation.courseId)?.title,
+      preview: last.text.slice(0, 160),
     });
   }
 
@@ -159,7 +181,7 @@ export async function getTeacherDashboard(user: StoredUser): Promise<TeacherDash
     newEnrollments: enrollments.filter((enrollment) => withinDays(enrollment.startedAt, 7)).length,
     unreadMessages,
     courses: teacherCourses,
-    notifications: notifications.slice(0, 4),
+    notifications,
   };
 }
 

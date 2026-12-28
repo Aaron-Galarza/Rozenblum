@@ -18,6 +18,7 @@ const MAX_CONNECTIONS = 1_000;
 const MAX_CONNECTIONS_PER_ACCOUNT = 5;
 const STUDENT_PATH = /^\/api\/student\/enrollments\/(enr_[a-zA-Z0-9_-]+)\/messages$/;
 const TEACHER_PATH = /^\/api\/teacher\/courses\/([1-9]\d*)\/students\/(enr_[a-zA-Z0-9_-]+)\/messages$/;
+const TEACHER_NOTIFICATIONS_PATH = "/api/teacher/notifications";
 
 async function authenticatedUser(token: string): Promise<StoredUser | null> {
   const payload = verifyToken(token);
@@ -38,6 +39,9 @@ async function authorizedRoom(user: StoredUser, path: string): Promise<string | 
 }
 
 async function resolveAuthorizedRoom(user: StoredUser, path: string): Promise<string | null> {
+  if (path === TEACHER_NOTIFICATIONS_PATH && user.role === "profesor") {
+    return `teacher:${user.email.toLowerCase()}`;
+  }
   const student = STUDENT_PATH.exec(path);
   if (student && user.role === "alumno") {
     const enrollment = await loadEnrollment(student[1], user);
@@ -169,12 +173,44 @@ export function attachChatWebSocket(server: Server): () => void {
     const room = `${conversation.courseId}:${conversation.studentEmail.toLowerCase()}`;
     let targeted = 0;
     for (const [client, subscription] of subscriptions) {
-      if (subscription.room !== room || client.readyState !== WebSocket.OPEN) continue;
+      const notificationSubscription = subscription.path === TEACHER_NOTIFICATIONS_PATH;
+      if ((!notificationSubscription && subscription.room !== room) || client.readyState !== WebSocket.OPEN) continue;
+      if (notificationSubscription && message.authorRole !== "alumno") continue;
       targeted += 1;
       void (async () => {
         const user = await authenticatedUser(subscription.token);
         const authorized = user && await authorizedRoom(user, subscription.path);
         if (client.readyState !== WebSocket.OPEN || subscriptions.get(client) !== subscription) return;
+        if (notificationSubscription) {
+          if (!user || user.role !== "profesor" || authorized !== subscription.room) {
+            client.close(1008, "Acceso finalizado"); return;
+          }
+          try {
+            const course = await loadManagedCourse(conversation.courseId, user);
+            const enrollment = await getRepositories().enrollments.findByStudentAndCourse(
+              conversation.studentEmail, conversation.courseId,
+            );
+            if (!enrollment || !course) return;
+            await authorizeChatEnrollment(course, enrollment);
+            const notification = {
+              id: `msg_${message.id}`,
+              courseId: conversation.courseId,
+              enrollmentId: enrollment.id,
+              courseTitle: course.title,
+              icon: "message" as const,
+              text: `Nuevo mensaje de ${conversation.studentName}`,
+              preview: message.text.slice(0, 160),
+              time: new Intl.DateTimeFormat("es-AR", { timeZone: "America/Argentina/Buenos_Aires", hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date(message.createdAt)),
+            };
+            if (client.readyState === WebSocket.OPEN && subscriptions.get(client) === subscription) {
+              client.send(JSON.stringify({ type: "notification", notification }));
+            }
+          } catch (error) {
+            if (error instanceof ApiError && (error.status === 403 || error.status === 404)) return;
+            throw error;
+          }
+          return;
+        }
         if (authorized !== room) { client.close(1008, "Acceso finalizado"); return; }
         const [item] = conversationToMessages({ ...conversation, messages: [message] }, user!.email);
         client.send(JSON.stringify({ type: "message", message: item }));

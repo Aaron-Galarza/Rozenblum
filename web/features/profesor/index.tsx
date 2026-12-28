@@ -5,6 +5,7 @@ import type {
   CourseDTO,
   ModuleDTO,
   TeacherDashboardDTO,
+  TeacherNotificationDTO,
   TeacherStudentDTO,
 } from "@rozenblum/shared";
 import type { EditableModule, ProfesorCourse, ProfesorTab, SortDir } from "../../types";
@@ -17,6 +18,7 @@ import { apiFetch, apiFetchWithMeta, errorMessage, type ApiResponseMeta } from "
 import { useSession } from "../../lib/use-session";
 import { EmptyState, ErrorPanel, LoadingScreen } from "../../components/ui/AsyncState";
 import { moveIdInOrder } from "../../lib/editor-operations";
+import { useTeacherNotifications } from "../../lib/use-teacher-notifications";
 
 type Structure = { course: CourseDTO; modules: ModuleDTO[] };
 
@@ -46,6 +48,8 @@ export default function ProfesorView() {
   const [tab, setTab] = useState<ProfesorTab>("dashboard");
   const [dashboard, setDashboard] = useState<TeacherDashboardDTO | null>(null);
   const [readNotificationIds, setReadNotificationIds] = useState<string[]>([]);
+  const [liveNotifications, setLiveNotifications] = useState<TeacherNotificationDTO[]>([]);
+  const [chatEnrollmentToOpen, setChatEnrollmentToOpen] = useState<string | null>(null);
   const [selectedCourseId, setSelectedCourseId] = useState<number | null>(null);
   const [structure, setStructure] = useState<Structure | null>(null);
   const [students, setStudents] = useState<TeacherStudentDTO[]>([]);
@@ -138,7 +142,11 @@ export default function ProfesorView() {
     img: course.img,
   }));
 
-  const notifications = dashboard?.notifications ?? [];
+  const notificationById = new Map<string, TeacherNotificationDTO>();
+  for (const notification of [...liveNotifications, ...(dashboard?.notifications ?? [])]) {
+    if (!notificationById.has(notification.id)) notificationById.set(notification.id, notification);
+  }
+  const notifications = [...notificationById.values()];
   const unreadNotifications = notifications.filter((notification) => !readNotificationIds.includes(notification.id));
   const markNotificationsRead = (ids: string[]) => {
     setReadNotificationIds((current) => {
@@ -147,9 +155,16 @@ export default function ProfesorView() {
       return next;
     });
   };
-  const openTeacherNotification = (notificationId: string, courseId: number) => {
-    markNotificationsRead([notificationId]);
-    void openCourse(courseId);
+
+  const receiveNotification = (notification: TeacherNotificationDTO) => {
+    setLiveNotifications((current) => current.some((item) => item.id === notification.id)
+      ? current : [notification, ...current].slice(0, 50));
+  };
+  useTeacherNotifications(receiveNotification, () => { void loadDashboard(); });
+  const openTeacherNotification = (notification: TeacherNotificationDTO) => {
+    markNotificationsRead([notification.id]);
+    if (notification.enrollmentId) setChatEnrollmentToOpen(notification.enrollmentId);
+    void openCourse(notification.courseId);
   };
 
   const setModules = (modules: ModuleDTO[]) =>
@@ -191,7 +206,7 @@ export default function ProfesorView() {
             <span style={{ color: "#173B6C" }}>{structure?.course.title ?? "Dashboard"}</span>
           </>
         }
-        notificationCount={unreadNotifications.length}
+        notificationCount={0}
         notificationsLabel="Notificaciones del profesor"
         notificationPanel={
           <>
@@ -201,9 +216,9 @@ export default function ProfesorView() {
             </div>
             <div className="max-h-[min(55dvh,22rem)] overflow-y-auto overscroll-contain">
               {unreadNotifications.length === 0 ? <p className="px-4 py-7 text-center text-sm text-[#64748b]">No hay notificaciones nuevas.</p> : unreadNotifications.map((notification) => (
-                <button key={notification.id} type="button" onClick={() => openTeacherNotification(notification.id, notification.courseId)} className="flex min-h-16 w-full items-start gap-3 border-b border-[#173B6C]/5 px-4 py-3 text-left hover:bg-[#FAF8F5]">
+                <button key={notification.id} type="button" onClick={() => openTeacherNotification(notification)} className="flex min-h-16 w-full items-start gap-3 border-b border-[#173B6C]/5 px-4 py-3 text-left hover:bg-[#FAF8F5]">
                   <span aria-hidden="true" className="mt-0.5 shrink-0 text-[#B58A43]">{notification.icon === "message" ? <IconMail className="h-4 w-4" /> : <IconBell className="h-4 w-4" />}</span>
-                  <span className="min-w-0 flex-1"><span className="block break-words text-sm font-medium text-[#173B6C]">{notification.text}</span><span className="mt-1 block text-xs text-[#64748b]">{notification.time} · Abrir curso</span></span>
+                  <span className="min-w-0 flex-1"><span className="block break-words text-sm font-medium text-[#173B6C]">{notification.text}</span>{notification.courseTitle && <span className="mt-1 block text-xs text-[#64748b]">{notification.courseTitle}</span>}{notification.preview && <span className="mt-1 block break-words text-xs text-[#475569]">{notification.preview}</span>}<span className="mt-1 block text-xs text-[#64748b]">{notification.time} · {notification.preview ? "Abrir conversación" : "Abrir curso"}</span></span>
                 </button>
               ))}
             </div>
@@ -272,6 +287,8 @@ export default function ProfesorView() {
               published={structure.course.status === "published"}
               modules={toEditableModules(structure.modules)}
               students={sortedStudents}
+              initialChatEnrollmentId={chatEnrollmentToOpen}
+              onInitialChatOpened={() => setChatEnrollmentToOpen(null)}
               expandedModules={expandedModules}
               sortCol={sortCol}
               sortDir={sortDir}
@@ -367,14 +384,16 @@ export default function ProfesorView() {
             <h4 className="text-lg font-semibold" style={{ color: "#173B6C", fontFamily: "'Cormorant Garamond', serif" }}>Notificaciones</h4>
           </div>
           <div className="divide-y" style={{ borderColor: "rgba(23,59,108,0.06)" }}>
-            {(dashboard?.notifications ?? []).length === 0 && (
+            {unreadNotifications.length === 0 && (
               <p className="px-5 py-4 text-xs" style={{ color: "rgba(23,59,108,0.5)" }}>Sin novedades por ahora.</p>
             )}
-            {notifications.map((n) => (
-              <button type="button" key={n.id} onClick={() => openTeacherNotification(n.id, n.courseId)} className="flex w-full items-start gap-3 px-5 py-4 text-left transition-colors hover:bg-[#FAF8F5]" style={{ backgroundColor: "transparent" }}>
+            {unreadNotifications.map((n) => (
+              <button type="button" key={n.id} onClick={() => openTeacherNotification(n)} className="flex w-full items-start gap-3 px-5 py-4 text-left transition-colors hover:bg-[#FAF8F5]" style={{ backgroundColor: "transparent" }}>
                 <span className="mt-0.5 shrink-0 text-[#B58A43]" aria-hidden="true">{n.icon === "message" ? <IconMail className="h-4 w-4" /> : <IconBell className="h-4 w-4" />}</span>
                 <span className="min-w-0 flex-1">
                   <p className="text-xs leading-relaxed" style={{ color: "#173B6C" }}>{n.text}</p>
+                  {n.courseTitle && <p className="mt-1 text-[10px]" style={{ color: "rgba(23,59,108,0.55)" }}>{n.courseTitle}</p>}
+                  {n.preview && <p className="mt-1 line-clamp-2 break-words text-[11px]" style={{ color: "#475569" }}>{n.preview}</p>}
                   <p className="text-[10px] mt-1" style={{ color: "rgba(23,59,108,0.45)" }}>{n.time}</p>
                 </span>
               </button>
