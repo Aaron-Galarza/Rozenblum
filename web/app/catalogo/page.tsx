@@ -1,13 +1,11 @@
 import CatalogPage from "../../features/catalog/index";
-import type { Metadata } from "next";
+import { getCourses } from "../../lib/public-data";
+import { publicMetadata } from "../../lib/seo";
 
-export const metadata: Metadata = {
-  title: "Catálogo de cursos",
-  description: "Explorá los cursos de capacitación jurídica del Estudio Jurídico Rozenblum.",
-  openGraph: { title: "Catálogo de cursos", description: "Capacitación jurídica on-demand." },
-  ...(process.env.NEXT_PUBLIC_SITE_URL ? { alternates: { canonical: "/catalogo" } } : {}),
-};
+export const revalidate = 300;
+export const metadata = publicMetadata("/catalogo", "Cursos de capacitación jurídica online",
+  "Consultá los programas, docentes, duración y precios de los cursos del Estudio Jurídico Rozenblum.");
 
-export default function CatalogoPage() {
-  return <CatalogPage />;
+export default async function CatalogoPage() {
+  return <CatalogPage initialCourses={await getCourses()} />;
 }

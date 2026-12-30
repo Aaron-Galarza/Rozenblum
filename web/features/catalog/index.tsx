@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
 import Link from "next/link";
 import type { CourseDTO } from "@rozenblum/shared";
 import type { Course } from "../../types";
@@ -30,10 +29,9 @@ export function courseFromDTO(course: CourseDTO): Course {
   };
 }
 
-export default function CatalogPage() {
-  const router = useRouter();
-  const [courses, setCourses] = useState<Course[]>([]);
-  const [loading, setLoading] = useState(true);
+export default function CatalogPage({ initialCourses }: { initialCourses?: CourseDTO[] }) {
+  const [courses, setCourses] = useState<Course[]>(() => initialCourses?.map(courseFromDTO) ?? []);
+  const [loading, setLoading] = useState(!initialCourses);
   const [error, setError] = useState("");
 
   const load = async () => {
@@ -50,22 +48,20 @@ export default function CatalogPage() {
   };
 
   useEffect(() => {
-    void load();
-  }, []);
+    if (!initialCourses) void load();
+  }, [initialCourses]);
 
   return (
     <div className="min-h-screen" style={{ backgroundColor: "#FAF8F5", fontFamily: "'Roboto', sans-serif" }}>
       {/* ── HEADER ── */}
       <PublicHeader
-        onLogoClick={() => router.push("/")}
         rightSlot={
-          <button
-            onClick={() => router.push("/login")}
+          <Link href="/login"
             className="min-h-11 border px-3 py-2 text-xs font-medium tracking-widest transition-all duration-200 hover:brightness-110 sm:px-4"
             style={{ color: "#173B6C", borderColor: "#B58A43" }}
           >
             INICIAR SESIÓN
-          </button>
+          </Link>
         }
       />
 
@@ -103,7 +99,6 @@ export default function CatalogPage() {
               <CourseCard
                 key={course.id}
                 course={course}
-                onSelect={(selected) => router.push(`/cursos/${selected.slug ?? selected.id}`)}
               />
             ))}
           </div>

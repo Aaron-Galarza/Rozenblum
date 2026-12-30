@@ -35,7 +35,7 @@ body {
 /* The landing page contains decorative positioned elements and embedded maps.
  * Keep their visual overflow from widening the document on narrow viewports. */
 .landing-page,
-.landing-page > section,
+.landing-page > main > section,
 .landing-page > footer {
   min-width: 0;
   max-width: 100%;
@@ -162,4 +162,12 @@ body > .bn-root.bn-mantine .bn-toolbar button[data-selected] { background: #173b
 .lesson-rich-viewer .bn-editor h1,
 .lesson-rich-viewer .bn-editor h2 {
   font-family: "Cormorant Garamond", serif;
+}
+
+.landing-page :is(section, footer)[id] {
+  scroll-margin-top: 72px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html:has(.landing-page) { scroll-behavior: smooth; }
 }

@@ -5,20 +5,9 @@ import BrandLogo from "../ui/BrandLogo";
 import { IconArrowUpRight, IconInstagram, IconMail, IconMapPin, IconPhone, IconWhatsApp } from "../icons";
 import { INSTITUTIONAL } from "../../lib/institutional";
 
-const NAV_LINKS = ["Inicio", "Áreas", "Nosotros", "Equipo", "Cursos", "Contacto"];
+import { navigation } from "../../lib/public-links";
 
-type LandingFooterProps = {
-  scrollTo: (id: string) => void;
-  goToAula: () => void;
-  tagline?: string;
-};
-
-export default function LandingFooter({ scrollTo, goToAula, tagline }: LandingFooterProps) {
-  const navigate = (link: string) => {
-    if (link === "Cursos") return goToAula();
-    scrollTo(link.toLowerCase().replace("á", "a").replace("é", "e").replace("ó", "o").replace("ú", "u").replace("í", "i"));
-  };
-
+export default function LandingFooter({ tagline }: { tagline?: string }) {
   return (
     <div className="relative overflow-hidden" style={{ borderTop: "1px solid rgba(181,138,67,0.24)" }}>
       <div aria-hidden="true" className="absolute -bottom-44 -left-32 h-80 w-80 rounded-full border" style={{ borderColor: "rgba(181,138,67,0.12)" }} />
@@ -37,7 +26,7 @@ export default function LandingFooter({ scrollTo, goToAula, tagline }: LandingFo
         <div className="lg:col-span-2">
           <p className="mb-4 text-xs font-medium uppercase tracking-[0.2em]" style={{ color: "#D4A855" }}>Navegación</p>
           <ul className="space-y-1">
-            {NAV_LINKS.map((link) => <li key={link}><button onClick={() => navigate(link)} className="min-h-10 py-2 text-left text-sm tracking-wide transition-colors hover:text-white" style={{ color: "rgba(250,248,245,0.72)" }}>{link}</button></li>)}
+            {navigation.map(([link, href]) => <li key={link}><a href={href} className="min-h-10 py-2 text-left text-sm tracking-wide transition-colors hover:text-white" style={{ color: "rgba(250,248,245,0.72)" }}>{link}</a></li>)}
           </ul>
         </div>
 

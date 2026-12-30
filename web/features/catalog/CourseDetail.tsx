@@ -10,12 +10,11 @@ import { IconInfo } from "../../components/icons";
 type CourseDetailProps = {
   course: Course;
   professor: CourseDetailDTO["professor"] | null;
-  onBack: () => void;
   onBuy: () => void;
   salesEnabled?: boolean;
 };
 
-export default function CourseDetail({ course, professor, onBack, onBuy, salesEnabled = true }: CourseDetailProps) {
+export default function CourseDetail({ course, professor, onBuy, salesEnabled = true }: CourseDetailProps) {
   const [tab, setTab] = useState<DetailTab>("descripcion");
   const [expandedMods, setExpandedMods] = useState<number[]>([1]);
   const [homeContent, setHomeContent] = useState<HomeContentDTO | null>(null);
@@ -34,10 +33,10 @@ export default function CourseDetail({ course, professor, onBack, onBuy, salesEn
     <div>
       {/* Breadcrumb */}
       <div className="mx-auto max-w-6xl px-4 py-4 sm:px-6">
-        <button onClick={onBack} className="flex min-h-11 items-center gap-1.5 text-xs hover:opacity-60 transition-opacity" style={{ color: "#173B6C" }}>
+        <a href="/catalogo" className="flex min-h-11 items-center gap-1.5 text-xs hover:opacity-60 transition-opacity" style={{ color: "#173B6C" }}>
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="w-4 h-4"><path d="M19 12H5M12 5l-7 7 7 7" /></svg>
           Volver al catálogo
-        </button>
+        </a>
       </div>
 
       <div className="mx-auto grid max-w-6xl items-start gap-10 px-4 pb-28 sm:px-6 lg:grid-cols-[1fr_360px] lg:gap-12 lg:pb-20">

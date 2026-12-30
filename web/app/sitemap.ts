@@ -1,31 +1,14 @@
 import type { MetadataRoute } from "next";
-import type { CourseDTO } from "@rozenblum/shared";
+import { getCourses, getHome, indexableCourse } from "../lib/public-data";
+import { areaPath, coursePath } from "../lib/public-links";
+import { site } from "../lib/seo";
+
+export const revalidate = 300;
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const site = process.env.NEXT_PUBLIC_SITE_URL;
-  if (!site) return [];
-
-  let base: URL;
-  try {
-    base = new URL(site);
-    if (base.protocol !== "https:" && base.protocol !== "http:") return [];
-  } catch {
-    return [];
-  }
-
-  const pages: MetadataRoute.Sitemap = ["/", "/catalogo"].map((path) => ({ url: new URL(path, base).toString() }));
-  try {
-    const api = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000";
-    const response = await fetch(`${api}/api/courses`, { cache: "no-store" });
-    if (!response.ok) return pages;
-    const payload = await response.json() as { data?: CourseDTO[] };
-    for (const course of payload.data ?? []) {
-      if (course.status === "published" && course.slug) {
-        pages.push({ url: new URL(`/cursos/${encodeURIComponent(course.slug)}`, base).toString() });
-      }
-    }
-  } catch {
-    // Keep the static public URLs available when the API is temporarily unavailable.
-  }
-  return pages;
+  const [home, courses] = await Promise.all([getHome(), getCourses()]);
+  const paths = new Set(["/", "/catalogo"]);
+  home?.practiceAreas.forEach(area => paths.add(areaPath(area)));
+  courses?.filter(indexableCourse).forEach(course => paths.add(coursePath(course.slug)));
+  return Array.from(paths, path => ({ url: site + path }));
 }

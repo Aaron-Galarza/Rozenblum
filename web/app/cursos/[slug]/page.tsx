@@ -1,30 +1,34 @@
+import { notFound } from "next/navigation";
 import CourseDetailPage from "../../../features/catalog/CourseDetailPage";
-import type { Metadata } from "next";
-import type { CourseDetailDTO } from "@rozenblum/shared";
+import { getCourse, indexableCourse } from "../../../lib/public-data";
+import { coursePath } from "../../../lib/public-links";
+import { firmId, JsonLd, publicMetadata, site } from "../../../lib/seo";
+import { INSTITUTIONAL } from "../../../lib/institutional";
 
-const apiUrl = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000";
+type Props = { params: Promise<{ slug: string }> };
 
-export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
+export async function generateMetadata({ params }: Props) {
   const { slug } = await params;
-  try {
-    const response = await fetch(`${apiUrl}/api/courses/${encodeURIComponent(slug)}`, { cache: "no-store" });
-    if (!response.ok) return { title: "Curso no disponible", robots: { index: false, follow: false } };
-    const payload = await response.json() as { data?: CourseDetailDTO };
-    const course = payload.data?.course;
-    if (!course || course.status !== "published") return { title: "Curso no disponible", robots: { index: false, follow: false } };
-    return {
-      title: course.title,
-      description: course.description,
-      robots: { index: true, follow: true },
-      openGraph: { type: "website", title: course.title, description: course.description, ...(course.img ? { images: [course.img] } : {}) },
-      ...(process.env.NEXT_PUBLIC_SITE_URL ? { alternates: { canonical: `/cursos/${encodeURIComponent(slug)}` } } : {}),
-    };
-  } catch {
-    return { title: "Curso", robots: { index: false, follow: false } };
-  }
+  const detail = await getCourse(slug);
+  if (!detail) return { title: "Curso", robots: { index: false } };
+  const { course } = detail;
+  return {
+    ...publicMetadata(coursePath(slug), course.title, course.description, course.img),
+    robots: { index: indexableCourse(course), follow: true },
+  };
 }
 
-export default async function CursoPage({ params }: { params: Promise<{ slug: string }> }) {
+export default async function CursoPage({ params }: Props) {
   const { slug } = await params;
-  return <CourseDetailPage slug={slug} />;
+  const detail = await getCourse(slug);
+  if (detail === null) notFound();
+  const course = detail?.course;
+  return <>
+    {course && indexableCourse(course) && <JsonLd data={{
+      "@type": "Course", name: course.title, description: course.description,
+      url: site + coursePath(slug), image: course.img, inLanguage: "es-AR",
+      provider: { "@type": "Organization", "@id": firmId, name: INSTITUTIONAL.name, url: site + "/" },
+    }} />}
+    <CourseDetailPage key={slug} slug={slug} initialDetail={detail} />
+  </>;
 }

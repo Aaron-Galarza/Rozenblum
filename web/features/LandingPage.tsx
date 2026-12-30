@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useId, useState } from "react";
-import { useRouter } from "next/navigation";
+import { areaPath, coursePath, navigation } from "../lib/public-links";
 import type { CourseDTO, CourseDetailDTO, HomeContentDTO, PracticeAreaDTO } from "@rozenblum/shared";
 import { IconArrowUpRight, IconBriefcase, IconBuilding, IconClose, IconDoc, IconExternal, IconFamily, IconInstagram, IconMail, IconMapPin, IconPhone, IconShield, IconWhatsApp } from "../components/icons";
 import SocialNetworks from "./SocialNetworks";
@@ -12,7 +12,6 @@ import BrandLogo from "../components/ui/BrandLogo";
 import { optimizedImage, responsiveImageSet } from "../lib/images";
 import { INSTITUTIONAL } from "../lib/institutional";
 
-const NAV_LINKS = ["Inicio", "Áreas", "Nosotros", "Equipo", "Cursos", "Contacto"];
 
 const AREA_ICONS = {
   briefcase: <IconBriefcase />,
@@ -77,11 +76,14 @@ function Modal({ area, onClose }: { area: PracticeAreaDTO; onClose: () => void }
   );
 }
 
-export default function LandingPage() {
-  const router = useRouter();
-  const [homeContent, setHomeContent] = useState<HomeContentDTO | null>(null);
-  const [featuredCourse, setFeaturedCourse] = useState<CourseDTO | null>(null);
-  const [courses, setCourses] = useState<CourseDTO[]>([]);
+export default function LandingPage({ initialHome, initialCourses, initialFeatured }: {
+  initialHome?: HomeContentDTO | null;
+  initialCourses?: CourseDTO[];
+  initialFeatured?: CourseDTO | null;
+}) {
+  const [homeContent, setHomeContent] = useState(initialHome);
+  const [featuredCourse, setFeaturedCourse] = useState(initialFeatured);
+  const [courses, setCourses] = useState(initialCourses ?? []);
   const [contentError, setContentError] = useState("");
   const [menuOpen, setMenuOpen] = useState(false);
   const [activeModal, setActiveModal] = useState<PracticeAreaDTO | null>(null);
@@ -92,18 +94,18 @@ export default function LandingPage() {
   }>({ type: "idle" });
 
   useEffect(() => {
-    apiFetch<HomeContentDTO>("/api/content/home")
+    if (!initialHome) apiFetch<HomeContentDTO>("/api/content/home")
       .then(setHomeContent)
       .catch((error) => setContentError(errorMessage(error)));
-    apiFetch<CourseDetailDTO>("/api/courses/latest")
+    if (initialFeatured === undefined) apiFetch<CourseDetailDTO>("/api/courses/latest")
       .then((detail) => setFeaturedCourse(detail.course))
       .catch((error) => {
         if (!(error instanceof ApiClientError && error.status === 404)) setContentError(errorMessage(error));
       });
-    apiFetch<CourseDTO[]>("/api/courses")
+    if (!initialCourses) apiFetch<CourseDTO[]>("/api/courses")
       .then(setCourses)
       .catch((error) => setContentError(errorMessage(error)));
-  }, []);
+  }, [initialHome, initialCourses, initialFeatured]);
 
   useEffect(() => {
     if (!menuOpen) return;
@@ -123,13 +125,6 @@ export default function LandingPage() {
 
   const practiceAreas: PracticeAreaDTO[] = homeContent?.practiceAreas ?? [];
   const team = homeContent?.team ?? [];
-
-  const scrollTo = (id: string) => {
-    document.getElementById(id)?.scrollIntoView({ behavior: "smooth" });
-    setMenuOpen(false);
-  };
-
-  const goToAula = () => router.push("/catalogo");
 
   const handleContact = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -161,30 +156,25 @@ export default function LandingPage() {
       {/* ── NAV ── */}
       <nav aria-label="Navegación principal" className="fixed top-0 left-0 right-0 z-50 shadow-[0_4px_24px_rgba(23,59,108,0.04)]" style={{ backgroundColor: "#FAF8F5", borderBottom: "1px solid rgba(23,59,108,0.1)" }}>
         <div className="mx-auto flex h-[72px] max-w-7xl items-center justify-between gap-3 px-4 sm:px-6">
-          <button onClick={() => scrollTo("inicio")} aria-label="Volver al inicio" className="min-w-0 shrink-0 transition-opacity hover:opacity-75">
+          <a href="#inicio" onClick={() => setMenuOpen(false)} aria-label="Volver al inicio" className="min-w-0 shrink-0 transition-opacity hover:opacity-75">
             <BrandLogo className="h-10 w-auto max-w-[150px] object-contain sm:h-11 sm:max-w-[220px]" />
-
-          </button>
+          </a>
           <ul className="hidden lg:flex items-center gap-7">
-            {NAV_LINKS.map((link) => (
+            {navigation.map(([link, href]) => (
               <li key={link}>
-                <button
-                  onClick={() => {
-                    if (link === "Cursos") { goToAula(); return; }
-                    scrollTo(link.toLowerCase().replace("á","a").replace("é","e").replace("ó","o").replace("ú","u").replace("í","i"));
-                  }}
+                <a href={href}
                   className="border-b border-transparent py-2 text-xs font-medium tracking-[0.12em] transition-colors duration-200 hover:border-[#B58A43]"
                   style={{ color: "#173B6C" }}
                 >
                   {link.toUpperCase()}
-                </button>
+                </a>
               </li>
             ))}
           </ul>
           <div className="flex items-center gap-3">
-            <button onClick={() => scrollTo("contacto")} className="hidden lg:block px-5 py-3 text-xs font-medium tracking-widest hover:brightness-110 transition-all" style={{ backgroundColor: "#B58A43", color: "#FAF8F5", letterSpacing: "0.1em" }}>
+            <a href="#contacto" onClick={() => setMenuOpen(false)} className="hidden lg:block px-5 py-3 text-xs font-medium tracking-widest hover:brightness-110 transition-all" style={{ backgroundColor: "#B58A43", color: "#FAF8F5", letterSpacing: "0.1em" }}>
               AGENDAR CONSULTA
-            </button>
+            </a>
             <button type="button" aria-label={menuOpen ? "Cerrar menú" : "Abrir menú"} aria-expanded={menuOpen} aria-controls="menu-principal-mobile" className="flex min-h-11 min-w-11 items-center justify-center lg:hidden" onClick={() => setMenuOpen(!menuOpen)} style={{ color: "#173B6C" }}>
               <svg className="w-6 h-6" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
                 {menuOpen ? <path d="M6 18L18 6M6 6l12 12" /> : <path d="M4 6h16M4 12h16M4 18h16" />}
@@ -194,17 +184,19 @@ export default function LandingPage() {
         </div>
         {menuOpen && (
           <div id="menu-principal-mobile" className="max-h-[calc(100dvh-72px)] overflow-y-auto overscroll-contain px-4 pb-6 pt-3 space-y-1 shadow-[0_16px_24px_rgba(23,59,108,0.08)] sm:px-6 lg:hidden" style={{ backgroundColor: "#FAF8F5", borderTop: "1px solid rgba(23,59,108,0.1)" }}>
-            {NAV_LINKS.map((link) => (
-              <button key={link} onClick={() => { if (link === "Cursos") { setMenuOpen(false); goToAula(); return; } scrollTo(link.toLowerCase().replace("á","a").replace("é","e").replace("ó","o").replace("ú","u").replace("í","i")); }} className="block min-h-11 w-full border-b border-[#173B6C]/5 py-3 text-left text-xs font-medium tracking-widest transition-colors hover:text-[#9A7435]" style={{ color: "#173B6C" }}>
+            {navigation.map(([link, href]) => (
+              <a key={link} href={href} onClick={() => setMenuOpen(false)} className="block min-h-11 w-full border-b border-[#173B6C]/5 py-3 text-left text-xs font-medium tracking-widest transition-colors hover:text-[#9A7435]" style={{ color: "#173B6C" }}>
                 {link.toUpperCase()}
-              </button>
+              </a>
             ))}
-            <button onClick={() => scrollTo("contacto")} className="w-full py-3 text-xs font-medium tracking-widest" style={{ backgroundColor: "#B58A43", color: "#FAF8F5" }}>
+            <a href="#contacto" onClick={() => setMenuOpen(false)} className="block text-center w-full py-3 text-xs font-medium tracking-widest" style={{ backgroundColor: "#B58A43", color: "#FAF8F5" }}>
               AGENDAR CONSULTA
-            </button>
+            </a>
           </div>
         )}
       </nav>
+
+      <main id="contenido">
 
       {/* ── HERO ── */}
       <section id="inicio" className="pt-[72px]">
@@ -220,15 +212,15 @@ export default function LandingPage() {
               Profesional
             </h1>
             <p className="text-base lg:text-lg leading-relaxed max-w-md" style={{ color: "#173B6C", opacity: 0.72 }}>
-              Asesoramiento legal y capacitación para profesionales del derecho. Defendemos sus derechos con rigor, experiencia y compromiso ético.
+              El Estudio Jurídico Rozenblum brinda asesoramiento legal en Resistencia, Chaco, y capacitación para profesionales del derecho.
             </p>
             <div className="flex flex-col gap-3 min-[400px]:flex-row sm:gap-4">
-              <button onClick={() => scrollTo("contacto")} className="min-h-12 px-6 py-4 text-xs font-medium tracking-widest hover:brightness-110 active:scale-95 transition-all duration-200" style={{ backgroundColor: "#B58A43", color: "#FAF8F5", letterSpacing: "0.14em" }}>
+              <a href="#contacto" onClick={() => setMenuOpen(false)} className="inline-flex items-center justify-center min-h-12 px-6 py-4 text-xs font-medium tracking-widest hover:brightness-110 active:scale-95 transition-all duration-200" style={{ backgroundColor: "#B58A43", color: "#FAF8F5", letterSpacing: "0.14em" }}>
                 CONSULTAR CASO
-              </button>
-              <button onClick={goToAula} className="min-h-12 border px-6 py-4 text-xs font-medium tracking-widest transition-colors duration-200 hover:bg-blue-50" style={{ color: "#173B6C", borderColor: "#173B6C" }}>
+              </a>
+              <a href="/catalogo" className="inline-flex items-center justify-center min-h-12 border px-6 py-4 text-xs font-medium tracking-widest transition-colors duration-200 hover:bg-blue-50" style={{ color: "#173B6C", borderColor: "#173B6C" }}>
                 VER CURSOS
-              </button>
+              </a>
             </div>
             <div className="grid grid-cols-3 gap-4 pt-2 sm:flex sm:gap-10">
               {(homeContent?.brand.metrics ?? []).map(({ value, label }) => (
@@ -241,7 +233,7 @@ export default function LandingPage() {
           </div>
           <div className="relative mx-auto mt-2 w-full max-w-[22rem] min-w-0 lg:mt-0 lg:max-w-[24rem]">
             {homeContent?.brand.heroImage && <div className="aspect-[9/16] w-full overflow-hidden bg-[#e7e0d5]">
-              <img src={optimizedImage(homeContent.brand.heroImage, 960)} srcSet={responsiveImageSet(homeContent.brand.heroImage)} sizes="(max-width: 1024px) 88vw, 24rem" alt="Fachada del Estudio Jurídico Rozenblum" className="h-full w-full object-cover object-center" />
+              <img fetchPriority="high" src={optimizedImage(homeContent.brand.heroImage, 960)} srcSet={responsiveImageSet(homeContent.brand.heroImage)} sizes="(max-width: 1024px) 88vw, 24rem" alt="Fachada del Estudio Jurídico Rozenblum" className="h-full w-full object-cover object-center" />
             </div>}
             <div className="pointer-events-none absolute -bottom-4 -right-4 hidden h-40 w-40 border-2 lg:block" style={{ borderColor: "#B58A43" }} />
             <div className="absolute bottom-8 left-4 hidden px-6 py-5 lg:block lg:left-8" style={{ backgroundColor: "#173B6C" }}>
@@ -269,12 +261,12 @@ export default function LandingPage() {
               <div key={area.id} className="group flex min-w-0 flex-col gap-4 p-5 transition-all duration-300 hover:-translate-y-1 hover:shadow-2xl sm:gap-5 sm:p-7" style={{ backgroundColor: "#173B6C" }}>
                 <div style={{ color: "#B58A43" }} className="transition-transform duration-300 group-hover:scale-110">{AREA_ICONS[area.icon]}</div>
                 <div className="flex-1 space-y-2">
-                  <h3 className="text-xl font-medium leading-snug" style={{ color: "#FAF8F5", fontFamily: "'Cormorant Garamond', serif" }}>{area.title}</h3>
+                  <h3 className="text-xl font-medium leading-snug" style={{ color: "#FAF8F5", fontFamily: "'Cormorant Garamond', serif" }}><a href={areaPath(area)} className="underline decoration-gold/70 underline-offset-4 hover:decoration-white">{area.title}</a></h3>
                   <p className="text-sm leading-relaxed" style={{ color: "rgba(250,248,245,0.78)" }}>{area.desc}</p>
                 </div>
                 <div className="mt-auto">
                   <div className="h-px mb-4" style={{ backgroundColor: "rgba(181,138,67,0.3)" }} />
-                  <button onClick={() => setActiveModal(area)} aria-haspopup="dialog" className="flex min-h-11 items-center gap-1.5 text-left text-xs font-medium tracking-wide hover:gap-2.5 transition-all duration-200" style={{ color: "#B58A43" }}>
+                  <button onClick={() => setActiveModal(area)} aria-haspopup="dialog" aria-label={`Ver casos comunes de ${area.title}`} className="flex min-h-11 items-center gap-1.5 text-left text-xs font-medium tracking-wide hover:gap-2.5 transition-all duration-200" style={{ color: "#B58A43" }}>
                     Ver casos comunes
                     <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" className="w-3.5 h-3.5"><path d="M3 8h10M9 4l4 4-4 4" /></svg>
                   </button>
@@ -300,7 +292,7 @@ export default function LandingPage() {
           </div>
           {featuredCourse && <div className="grid lg:grid-cols-5 overflow-hidden" style={{ border: "1px solid rgba(181,138,67,0.3)" }}>
             <div className="relative overflow-hidden lg:col-span-2" style={{ minHeight: 200 }}>
-              <img src={optimizedImage(featuredCourse.img, 960)} srcSet={responsiveImageSet(featuredCourse.img)} sizes="(max-width: 1024px) 100vw, 40vw" alt={featuredCourse.title} className="w-full h-full object-cover" />
+              <img loading="lazy" src={optimizedImage(featuredCourse.img, 960)} srcSet={responsiveImageSet(featuredCourse.img)} sizes="(max-width: 1024px) 100vw, 40vw" alt={featuredCourse.title} className="w-full h-full object-cover" />
               <div className="absolute inset-0" style={{ background: "linear-gradient(to right, transparent 50%, #173B6C)" }} />
               <div className="absolute top-5 left-5 px-3 py-1.5 text-xs font-medium tracking-widest" style={{ backgroundColor: "#B58A43", color: "#FAF8F5" }}>DESTACADO</div>
             </div>
@@ -318,24 +310,23 @@ export default function LandingPage() {
                 ))}
               </div>
               <div>
-                <button
-                  onClick={() => router.push(`/cursos/${featuredCourse.slug}`)}
+                <a href={coursePath(featuredCourse.slug)}
                   className="inline-flex items-center gap-2.5 px-8 py-4 text-xs font-medium tracking-widest hover:brightness-110 active:scale-95 transition-all duration-200"
                   style={{ backgroundColor: "#B58A43", color: "#FAF8F5", letterSpacing: "0.12em" }}
                 >
-                  IR AL AULA VIRTUAL
+                  VER DETALLES DEL CURSO
                   <IconExternal />
-                </button>
+                </a>
               </div>
             </div>
           </div>}
           <div className="mt-6 grid sm:grid-cols-3 gap-4">
             {courses.filter((course) => course.slug !== featuredCourse?.slug).slice(0, 3).map((course) => (
-              <button key={course.id} onClick={() => router.push(`/cursos/${course.slug}`)} className="p-6 flex flex-col gap-2 text-left" style={{ border: "1px solid rgba(181,138,67,0.15)", backgroundColor: "rgba(250,248,245,0.03)" }}>
+              <a key={course.id} href={coursePath(course.slug)} className="p-6 flex flex-col gap-2 text-left" style={{ border: "1px solid rgba(181,138,67,0.15)", backgroundColor: "rgba(250,248,245,0.03)" }}>
                 <h4 className="text-lg font-medium" style={{ color: "#FAF8F5", fontFamily: "'Cormorant Garamond', serif" }}>{course.title}</h4>
                 <p className="text-xs" style={{ color: "rgba(250,248,245,0.45)" }}>{course.description}</p>
                 <p className="text-xs font-medium mt-1" style={{ color: "#B58A43" }}>Ver curso →</p>
-              </button>
+              </a>
             ))}
           </div>
         </div>
@@ -419,6 +410,7 @@ export default function LandingPage() {
       </section>
 
       <SocialNetworks />
+      </main>
 
       {/* ── CONTACTO & FOOTER ── */}
       <footer id="contacto" className="relative overflow-hidden" style={{ backgroundColor: "#173B6C" }}>
@@ -501,7 +493,7 @@ export default function LandingPage() {
             </div>
           </div>
         </div>
-        <LandingFooter scrollTo={scrollTo} goToAula={goToAula} tagline={homeContent?.brand.footerTagline} />
+        <LandingFooter tagline={homeContent?.brand.footerTagline} />
       </footer>
     </div>
   );

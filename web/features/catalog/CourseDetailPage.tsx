@@ -1,7 +1,6 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
 import Link from "next/link";
 import type { CourseDetailDTO } from "@rozenblum/shared";
 import type { Course } from "../../types";
@@ -12,11 +11,10 @@ import { courseFromDTO } from "./index";
 import { apiFetch, errorMessage } from "../../lib/api";
 import { ErrorPanel, LoadingScreen } from "../../components/ui/AsyncState";
 
-export default function CourseDetailPage({ slug }: { slug: string }) {
-  const router = useRouter();
-  const [course, setCourse] = useState<Course | null>(null);
-  const [professor, setProfessor] = useState<CourseDetailDTO["professor"] | null>(null);
-  const [loading, setLoading] = useState(true);
+export default function CourseDetailPage({ slug, initialDetail }: { slug: string; initialDetail?: CourseDetailDTO }) {
+  const [course, setCourse] = useState<Course | null>(() => initialDetail ? courseFromDTO(initialDetail.course) : null);
+  const [professor, setProfessor] = useState<CourseDetailDTO["professor"] | null>(initialDetail?.professor ?? null);
+  const [loading, setLoading] = useState(!initialDetail);
   const [error, setError] = useState("");
   const [checkoutOpen, setCheckoutOpen] = useState(false);
   const [salesEnabled, setSalesEnabled] = useState(false);
@@ -38,8 +36,8 @@ export default function CourseDetailPage({ slug }: { slug: string }) {
   useEffect(() => {
     void apiFetch<{ onDemandSales: boolean }>("/api/capabilities").then((capabilities) => setSalesEnabled(capabilities.onDemandSales)).catch(() => setSalesEnabled(false));
     if (new URLSearchParams(window.location.search).get("renovar") === "1") setCheckoutOpen(true);
-    void load();
-  }, [load]);
+    if (!initialDetail) void load();
+  }, [load, initialDetail]);
 
   return (
     <div className="min-h-screen" style={{ backgroundColor: "#FAF8F5", fontFamily: "'Roboto', sans-serif" }}>
@@ -51,15 +49,13 @@ export default function CourseDetailPage({ slug }: { slug: string }) {
       )}
 
       <PublicHeader
-        onLogoClick={() => router.push("/")}
         rightSlot={
-          <button
-            onClick={() => router.push("/login")}
+          <Link href="/login"
             className="min-h-11 border px-3 py-2 text-xs font-medium tracking-widest transition-all duration-200 hover:brightness-110 sm:px-4"
             style={{ color: "#173B6C", borderColor: "#B58A43" }}
           >
             INICIAR SESIÓN
-          </button>
+          </Link>
         }
       />
 
@@ -71,7 +67,6 @@ export default function CourseDetailPage({ slug }: { slug: string }) {
         <CourseDetail
           course={course}
           professor={professor}
-          onBack={() => router.push("/catalogo")}
           onBuy={() => setCheckoutOpen(true)}
           salesEnabled={course.lifecycle !== "on-demand" || salesEnabled}
         />

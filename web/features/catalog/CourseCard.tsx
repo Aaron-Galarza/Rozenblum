@@ -1,12 +1,12 @@
+import { coursePath } from "../../lib/public-links";
 import type { Course } from "../../types";
 import { optimizedImage, responsiveImageSet } from "../../lib/images";
 
 type CourseCardProps = {
   course: Course;
-  onSelect: (course: Course) => void;
 };
 
-export default function CourseCard({ course, onSelect }: CourseCardProps) {
+export default function CourseCard({ course }: CourseCardProps) {
   return (
     <div
       className="flex flex-col group"
@@ -50,13 +50,12 @@ export default function CourseCard({ course, onSelect }: CourseCardProps) {
           <p className="text-xs" style={{ color: "rgba(23,59,108,0.45)" }}>ARS</p>
         </div>
 
-        <button
-          onClick={() => onSelect(course)}
-          className="w-full py-3 text-xs font-bold tracking-widest transition-all duration-200 hover:brightness-110 active:scale-95"
+        <a href={coursePath(course.slug ?? String(course.id))} aria-label={`Ver detalles de ${course.title}`}
+          className="block text-center w-full py-3 text-xs font-bold tracking-widest transition-all duration-200 hover:brightness-110 active:scale-95"
           style={{ backgroundColor: "#173B6C", color: "#B58A43", letterSpacing: "0.12em" }}
         >
           VER DETALLES
-        </button>
+        </a>
       </div>
     </div>
   );
