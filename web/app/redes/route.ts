@@ -32,11 +32,6 @@ function profile(html: string, domain: string) {
   return { photo: photo.href, name: field("og:title") };
 }
 
-const facebook = preview(INSTITUTIONAL.facebookHref, html => {
-  const { photo, name } = profile(html, "fbcdn.net");
-  return { photo, name };
-});
-
 const youtube = preview(INSTITUTIONAL.youtubeHref + "?hl=en", html => {
   const { photo, name } = profile(html, "googleusercontent.com");
   const stats = html.match(/"accessibilityLabel":"([\d.,]+)( thousand| million)? subscribers?, ([\d,]+) videos?"/);
@@ -55,17 +50,15 @@ const uploads = preview("https://www.youtube.com/feeds/videos.xml?channel_id=UCO
 });
 
 export async function GET() {
-  const [fb, yt, videos] = await Promise.all([
-    facebook().catch(() => null),
+  const [yt, videos] = await Promise.all([
     youtube().catch(() => null), uploads().catch(() => []),
   ]);
-  return Response.json({ fb, yt, videos }, {
+  return Response.json({ yt, videos }, {
     headers: { "Cache-Control": "public, max-age=300, s-maxage=900, stale-while-revalidate=600" },
   });
 }
 
 export type SocialPreview = {
-  fb: Awaited<ReturnType<typeof facebook>> | null;
   yt: Awaited<ReturnType<typeof youtube>> | null;
   videos: Awaited<ReturnType<typeof uploads>>;
 };

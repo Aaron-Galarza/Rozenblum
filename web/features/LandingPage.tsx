@@ -418,7 +418,7 @@ export default function LandingPage() {
         </div>
       </section>
 
-      <SocialNetworks team={team} />
+      <SocialNetworks />
 
       {/* ── CONTACTO & FOOTER ── */}
       <footer id="contacto" className="relative overflow-hidden" style={{ backgroundColor: "#173B6C" }}>

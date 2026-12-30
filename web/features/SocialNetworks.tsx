@@ -1,9 +1,8 @@
 "use client";
 
 import { useEffect, useState, type ReactNode } from "react";
-import type { HomeContentDTO } from "@rozenblum/shared";
 import type { SocialPreview } from "../app/redes/route";
-import { IconArrowUpRight, IconInstagram, IconMapPin } from "../components/icons";
+import { IconArrowUpRight, IconInstagram } from "../components/icons";
 import { INSTITUTIONAL } from "../lib/institutional";
 
 function ProfileLink({ href, network }: { href: string; network: string }) {
@@ -38,6 +37,21 @@ function VideoPreview({ videos }: { videos: SocialPreview["videos"] }) {
   ));
 }
 
+function EmbeddedProfile({ network, href, src, icon }: {
+  network: string; href: string; src: string; icon: ReactNode;
+}) {
+  const handle = new URL(href).pathname.split("/")[1].replace(/^@/, "");
+  return (
+    <article className="flex min-w-0 flex-col border border-navy/15 bg-white p-4 shadow-sm">
+      <h3 className="mb-3 flex items-center gap-2 text-sm font-medium">{icon}{network}</h3>
+      <iframe title={`Perfil y publicaciones de ${network} de @${handle}`} src={src} loading="lazy"
+        className="-mx-3 h-[515px] w-[calc(100%+1.5rem)] max-w-none! border-0 sm:mx-auto sm:w-full lg:-mx-3 lg:w-[calc(100%+1.5rem)]" />
+      <p className="mb-4 mt-auto text-center text-xs text-navy/75 [overflow-wrap:anywhere]">@{handle}</p>
+      <ProfileLink network={network} href={href} />
+    </article>
+  );
+}
+
 function ProfileCard({ network, name, href, handle, photo, icon, children }: {
   network: string; name: string; href: string; handle: string; photo?: string;
   icon: ReactNode; children: ReactNode;
@@ -60,7 +74,7 @@ function ProfileCard({ network, name, href, handle, photo, icon, children }: {
   );
 }
 
-export default function SocialNetworks({ team }: { team: HomeContentDTO["team"] }) {
+export default function SocialNetworks() {
   const [data, setData] = useState<SocialPreview>();
   useEffect(() => {
     const controller = new AbortController();
@@ -71,8 +85,7 @@ export default function SocialNetworks({ team }: { team: HomeContentDTO["team"] 
     return () => controller.abort();
   }, []);
 
-  const karin = team.find(member => /\bkarin\b.*\brozenblum\b/i.test(member.name));
-  const { fb, yt, videos } = data ?? {};
+  const { yt, videos } = data ?? {};
   return (
     <section id="redes-sociales" aria-labelledby="redes-title" className="border-t border-navy/10 bg-antique-white py-14 text-navy sm:py-24">
       <div className="mx-auto max-w-7xl px-4 sm:px-6">
@@ -81,23 +94,13 @@ export default function SocialNetworks({ team }: { team: HomeContentDTO["team"] 
         </div>
         <h2 id="redes-title" className="mb-10 text-center font-serif text-3xl font-light sm:text-4xl lg:text-5xl">Redes sociales</h2>
         <div className="mx-auto grid max-w-md gap-6 lg:max-w-none lg:grid-cols-3">
-          <article className="flex min-w-0 flex-col border border-navy/15 bg-white p-4 shadow-sm">
-            <h3 className="mb-3 flex items-center gap-2 text-sm font-medium">
-              <IconInstagram className="size-6 text-[#bc3069]" /> Instagram
-            </h3>
-            <iframe title="Perfil y publicaciones de Instagram del Estudio Rozenblum"
-              src={INSTITUTIONAL.instagramHref + "embed/"} loading="lazy"
-              className="-mx-3 h-[515px] w-[calc(100%+1.5rem)] max-w-none! border-0 sm:mx-auto sm:w-full lg:-mx-3 lg:w-[calc(100%+1.5rem)]" />
-            <p className="mb-4 mt-auto text-center text-xs text-navy/75 [overflow-wrap:anywhere]">@estudio_juridico_rozenblum_</p>
-            <ProfileLink network="Instagram" href={INSTITUTIONAL.instagramHref} />
-          </article>
-          <ProfileCard network="Facebook" href={INSTITUTIONAL.facebookHref} handle="krozenblumrey"
-            name={fb?.name || "Karin Rozenblum Rey"} photo={fb?.photo ?? karin?.img}
-            icon={<svg viewBox="0 0 24 24" className="size-6" aria-hidden="true"><circle cx="12" cy="12" r="12" fill="#1877f2"/><path fill="white" d="M14 24V15h3l.5-3.5H14V9c0-1 .4-1.6 1.8-1.6H18V4.2c-.6-.1-1.7-.2-2.9-.2C12 4 10 5.9 10 9v2.5H7V15h3v9z"/></svg>}>
-            <p className="font-medium">{INSTITUTIONAL.name}</p>
-            {karin && <p className="mt-2">{[karin.role, karin.specialty].filter(Boolean).join(" · ")}</p>}
-            <p className="mt-5 flex items-center gap-2"><IconMapPin className="size-4 shrink-0 text-gold-dark" />{INSTITUTIONAL.address}</p>
-          </ProfileCard>
+          <EmbeddedProfile network="Instagram" href={INSTITUTIONAL.instagramHref}
+            src={INSTITUTIONAL.instagramHref + "embed/"} icon={<IconInstagram className="size-6 text-[#bc3069]" />} />
+          <EmbeddedProfile network="TikTok" href={INSTITUTIONAL.tiktokHref}
+            src={INSTITUTIONAL.tiktokHref.replace("/@", "/embed/@") + "?lang=es"}
+            icon={<svg viewBox="0 0 24 24" className="size-6 fill-black" aria-hidden="true">
+              <path d="M13 2h4a5 5 0 0 0 5 5v4a9 9 0 0 1-5-1.5V16a7 7 0 1 1-7-7v4a3 3 0 1 0 3 3z" />
+            </svg>} />
           <ProfileCard network="YouTube" href={INSTITUTIONAL.youtubeHref} handle="karinrozenblum8376"
             name={yt?.name || "Dcho_sinvueltas"} photo={yt?.photo}
             icon={<svg viewBox="0 0 28 20" className="w-7" aria-hidden="true"><rect width="28" height="20" rx="5" fill="#e00000"/><path d="M11 5l8 5-8 5z" fill="white"/></svg>}>
