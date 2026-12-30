@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { SocialPreview } from "../app/redes/route";
 import { IconArrowUpRight, IconInstagram } from "../components/icons";
 import { INSTITUTIONAL } from "../lib/institutional";
@@ -75,19 +75,29 @@ function ProfileCard({ network, name, href, handle, photo, icon, children }: {
 }
 
 export default function SocialNetworks() {
+  const section = useRef<HTMLElement>(null);
   const [data, setData] = useState<SocialPreview>();
   useEffect(() => {
     const controller = new AbortController();
-    fetch("/redes", { signal: controller.signal })
+    const loadVideos = () => fetch("/redes", { signal: controller.signal })
       .then(response => response.ok ? response.json() : undefined)
       .then(setData)
       .catch(() => { /* Keep the direct profile links available offline. */ });
-    return () => controller.abort();
+    const observer = new IntersectionObserver(entries => {
+      if (!entries.some(entry => entry.isIntersecting)) return;
+      observer.disconnect();
+      void loadVideos();
+    }, { rootMargin: "600px" });
+    if (section.current) observer.observe(section.current);
+    return () => {
+      observer.disconnect();
+      controller.abort();
+    };
   }, []);
 
   const { yt, videos } = data ?? {};
   return (
-    <section id="redes-sociales" aria-labelledby="redes-title" className="border-t border-navy/10 bg-antique-white py-14 text-navy sm:py-24">
+    <section ref={section} id="redes-sociales" aria-labelledby="redes-title" className="border-t border-navy/10 bg-antique-white py-14 text-navy sm:py-24">
       <div className="mx-auto max-w-7xl px-4 sm:px-6">
         <div className="mb-4 flex items-center justify-center gap-3 text-xs font-medium uppercase tracking-[0.2em] text-gold-dark">
           <span className="h-px w-10 bg-gold" />Seguinos<span className="h-px w-10 bg-gold" />
