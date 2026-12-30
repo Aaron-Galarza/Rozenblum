@@ -12,6 +12,18 @@ const tunnelHost = (() => {
 
 const nextConfig: NextConfig = {
   agentRules: false,
+  poweredByHeader: false,
+  async headers() {
+    return [{
+      source: "/:path*",
+      headers: [
+        { key: "X-Content-Type-Options", value: "nosniff" },
+        { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+        { key: "X-Frame-Options", value: "SAMEORIGIN" },
+        { key: "Content-Security-Policy", value: "base-uri 'self'; object-src 'none'; frame-ancestors 'self'" },
+      ],
+    }];
+  },
   reactStrictMode: true,
   allowedDevOrigins: tunnelHost ? [tunnelHost] : [],
   // The shared workspace package ships TypeScript source; Next compiles it.
