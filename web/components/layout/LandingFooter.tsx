@@ -24,7 +24,7 @@ export default function LandingFooter({ scrollTo, goToAula, tagline }: LandingFo
       <div aria-hidden="true" className="absolute -bottom-44 -left-32 h-80 w-80 rounded-full border" style={{ borderColor: "rgba(181,138,67,0.12)" }} />
       <div className="relative mx-auto grid max-w-7xl gap-10 px-5 py-12 sm:px-6 sm:py-16 lg:grid-cols-12 lg:gap-x-10 lg:gap-y-12">
         <div className="flex flex-col gap-5 lg:col-span-4">
-          <BrandLogo className="h-10 w-auto self-start object-contain" inverted />
+          <BrandLogo className="h-10 w-auto self-start object-contain" />
           <p className="max-w-sm text-sm leading-relaxed" style={{ color: "rgba(250,248,245,0.68)" }}>
             {tagline || "Asesoramiento jurídico y capacitación para profesionales del derecho."}
           </p>
