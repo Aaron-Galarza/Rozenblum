@@ -4,6 +4,7 @@ import { useEffect, useId, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { CourseDTO, CourseDetailDTO, HomeContentDTO, PracticeAreaDTO } from "@rozenblum/shared";
 import { IconArrowUpRight, IconBriefcase, IconBuilding, IconClose, IconDoc, IconExternal, IconFamily, IconInstagram, IconMail, IconMapPin, IconPhone, IconShield, IconWhatsApp } from "../components/icons";
+import SocialNetworks from "./SocialNetworks";
 import LandingFooter from "../components/layout/LandingFooter";
 import { ApiClientError, apiFetch, errorMessage } from "../lib/api";
 import { useModalA11y } from "../lib/use-modal-a11y";
@@ -416,6 +417,8 @@ export default function LandingPage() {
           </div>
         </div>
       </section>
+
+      <SocialNetworks team={team} />
 
       {/* ── CONTACTO & FOOTER ── */}
       <footer id="contacto" className="relative overflow-hidden" style={{ backgroundColor: "#173B6C" }}>
