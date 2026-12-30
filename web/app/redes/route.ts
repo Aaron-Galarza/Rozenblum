@@ -29,16 +29,8 @@ function profile(html: string, domain: string) {
   if (photo.protocol !== "https:" || !photo.hostname.endsWith("." + domain)) {
     throw new Error("Foto no disponible");
   }
-  return { photo: photo.href, name: field("og:title"), description: field("description") || field("og:description") };
+  return { photo: photo.href, name: field("og:title") };
 }
-
-const instagram = preview(INSTITUTIONAL.instagramHref, html => {
-  const { photo, description, name } = profile(html, "cdninstagram.com");
-  const stats = description.match(/^([\d.,KM]+) Followers?, ([\d.,KM]+) Following, ([\d.,KM]+) Posts?/i);
-  const bio = description.split('on Instagram: "')[1]?.replace(/"$/, "")
-    .replace(/[\p{Extended_Pictographic}\uFE0F]/gu, "").trim().slice(0, 200);
-  return { photo, name: name.split(" (@")[0], bio, stats: stats?.slice(1) };
-});
 
 const facebook = preview(INSTITUTIONAL.facebookHref, html => {
   const { photo, name } = profile(html, "fbcdn.net");
@@ -63,17 +55,16 @@ const uploads = preview("https://www.youtube.com/feeds/videos.xml?channel_id=UCO
 });
 
 export async function GET() {
-  const [ig, fb, yt, videos] = await Promise.all([
-    instagram().catch(() => null), facebook().catch(() => null),
+  const [fb, yt, videos] = await Promise.all([
+    facebook().catch(() => null),
     youtube().catch(() => null), uploads().catch(() => []),
   ]);
-  return Response.json({ ig, fb, yt, videos }, {
+  return Response.json({ fb, yt, videos }, {
     headers: { "Cache-Control": "public, max-age=300, s-maxage=900, stale-while-revalidate=600" },
   });
 }
 
 export type SocialPreview = {
-  ig: Awaited<ReturnType<typeof instagram>> | null;
   fb: Awaited<ReturnType<typeof facebook>> | null;
   yt: Awaited<ReturnType<typeof youtube>> | null;
   videos: Awaited<ReturnType<typeof uploads>>;
