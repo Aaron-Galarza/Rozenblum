@@ -23,16 +23,17 @@
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
-    "eslint": "^10.14.0",
+    "eslint": "^10.17.0",
     "eslint-plugin-react-hooks": "^7.1.1",
-    "typescript-eslint": "^8.72.1"
+    "typescript-eslint": "^8.79.0"
   },
   "engines": {
     "node": ">=20.19.0"
   },
   "pnpm": {
     "overrides": {
-      "minimatch": "^11.0.4",
+      "cross-spawn": "^7.1.2",
+      "minimatch": "^11.0.31",
       "parse5": "^8.1.1"
     }
   }

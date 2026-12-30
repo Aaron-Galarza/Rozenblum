@@ -14,16 +14,16 @@
     "@blocknote/mantine": "^0.50.0",
     "@blocknote/react": "^0.50.0",
     "@rozenblum/shared": "workspace:*",
-    "next": "^16.4.2",
+    "next": "^16.5.3",
     "react": "19.2.4",
     "react-dom": "19.2.4"
   },
   "devDependencies": {
-    "@tailwindcss/postcss": "^4.3.2",
+    "@tailwindcss/postcss": "^4.3.5",
     "@types/node": "^24.0.0",
-    "@types/react": "^19.2.0",
+    "@types/react": "^19.3.4",
     "@types/react-dom": "^19.2.0",
-    "tailwindcss": "^4.3.2",
+    "tailwindcss": "^4.3.5",
     "typescript": "5.9.3"
   }
 }
