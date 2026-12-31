@@ -432,7 +432,7 @@ export type TeamMemberDTO = {
   updatedAt: string;
 };
 
-export const practiceAreaIconSchema = z.enum(["briefcase", "family", "shield", "doc", "building"]);
+export const practiceAreaIconSchema = z.enum(["briefcase", "family", "shield", "doc", "building", "medical", "badge", "lock", "scales"]);
 export type PracticeAreaIcon = z.infer<typeof practiceAreaIconSchema>;
 export type PracticeCaseDTO = { id: string; q: string; a: string; order: number };
 export type PracticeAreaDTO = {

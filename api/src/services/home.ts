@@ -1,4 +1,4 @@
-import { BRAND_HERO_URL, type HomeContentDTO, type PracticeAreaDTO, type TeamMemberDTO } from "@rozenblum/shared";
+import { BRAND_HERO_URL, practiceAreaIconSchema, type HomeContentDTO, type PracticeAreaDTO, type TeamMemberDTO } from "@rozenblum/shared";
 import { getRepositories } from "../repositories/index.js";
 import { nowIso, slugify } from "../lib/utils.js";
 
@@ -44,8 +44,7 @@ function normalizeHome(raw: HomeContentDTO | null): { content: HomeContentDTO; c
       id: area.id || legacyId("area", area.title ?? "", index),
       title: area.title ?? "",
       desc: area.desc ?? "",
-      icon: (area.icon && ["briefcase", "family", "shield", "doc", "building"].includes(area.icon)
-        ? area.icon : "doc") as PracticeAreaDTO["icon"],
+      icon: practiceAreaIconSchema.safeParse(area.icon).data ?? "doc",
       order: area.order ?? index,
       visible: area.visible ?? true,
       createdAt: area.createdAt ?? now,
