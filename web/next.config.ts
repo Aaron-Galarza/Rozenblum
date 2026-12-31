@@ -13,6 +13,13 @@ const tunnelHost = (() => {
 const nextConfig: NextConfig = {
   agentRules: false,
   poweredByHeader: false,
+  async redirects() {
+    return [{
+      source: "/areas/derecho-contencioso-administrativo",
+      destination: "/areas/derecho-administrativo",
+      permanent: true,
+    }];
+  },
   async headers() {
     return [{
       source: "/:path*",

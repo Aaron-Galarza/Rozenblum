@@ -2,18 +2,12 @@
 
 import { useEffect, useState } from "react";
 import type { PracticeAreaDTO, PracticeAreaIcon, PracticeAreaInputDTO } from "@rozenblum/shared";
-import { IconBriefcase, IconBuilding, IconDoc, IconFamily, IconShield } from "../../../components/icons";
+import { AREA_ICONS } from "../../../components/icons/practice-areas";
 import Toast from "../../../components/ui/Toast";
 import { apiFetch, errorMessage } from "../../../lib/api";
 import { useAdminAction } from "../../../lib/use-admin-action";
 
-const ICONS: { key: PracticeAreaIcon; name: string; icon: React.ReactNode }[] = [
-  { key: "briefcase", name: "Maletín", icon: <IconBriefcase /> },
-  { key: "family", name: "Familia", icon: <IconFamily /> },
-  { key: "shield", name: "Escudo", icon: <IconShield /> },
-  { key: "doc", name: "Documento", icon: <IconDoc /> },
-  { key: "building", name: "Edificio", icon: <IconBuilding /> },
-];
+const ICONS = (Object.keys(AREA_ICONS) as PracticeAreaIcon[]).map((key) => ({ key, ...AREA_ICONS[key] }));
 const inputClass = "min-h-11 w-full min-w-0 rounded border border-[#d5dbe4] bg-white px-3 py-2 text-base text-[#173B6C] outline-none focus:border-[#B58A43] sm:text-sm";
 const empty: PracticeAreaInputDTO = { title: "", desc: "", icon: "briefcase", order: 0, visible: true, casos: [] };
 
@@ -92,7 +86,7 @@ export default function AreasSection() {
     <div className="flex flex-wrap items-end justify-between gap-3"><div><h2 className="text-3xl font-light text-[#173B6C]" style={{ fontFamily: "'Cormorant Garamond', serif" }}>Áreas de Práctica</h2><p className="mt-1 text-sm text-[#5b6780]">Administrá tarjetas públicas y casos comunes.</p></div><button type="button" onClick={startCreate} className="min-h-11 rounded bg-[#B58A43] px-5 text-sm font-semibold text-[#173B6C]">+ Agregar área</button></div>
     {error && <div role="alert" className="rounded border border-red-200 bg-red-50 p-3 text-sm text-red-800">{error} <button type="button" className="ml-2 underline" onClick={() => { setLoading(true); void load(); }}>Reintentar</button></div>}
     {loading ? <p role="status" className="py-10 text-center text-sm text-[#5b6780]">Cargando áreas…</p> : areas.length === 0 ? <p className="rounded border border-[#d5dbe4] bg-white p-8 text-center text-sm text-[#5b6780]">Todavía no hay áreas cargadas.</p> : <div className="grid gap-3 xl:grid-cols-2">{areas.map((area, index) => <article key={area.id} className="flex min-w-0 flex-col gap-4 rounded border border-[#e0e3e8] bg-white p-4 shadow-sm sm:flex-row sm:items-center">
-      <div className="flex h-14 w-14 shrink-0 items-center justify-center bg-[#173B6C] text-[#B58A43]">{ICONS.find(({ key }) => key === area.icon)?.icon}</div><div className="min-w-0 flex-1"><h3 className="font-serif text-xl text-[#173B6C]">{area.title}</h3><p className="line-clamp-2 text-sm text-[#5b6780]">{area.desc}</p><p className="mt-1 text-xs text-[#B58A43]">{area.casos.length} casos · Orden {area.order} · {area.visible ? "Visible" : "Oculta"}</p></div>
+      <div className="flex h-14 w-14 shrink-0 items-center justify-center bg-[#173B6C] text-[#B58A43]">{AREA_ICONS[area.icon].icon}</div><div className="min-w-0 flex-1"><h3 className="font-serif text-xl text-[#173B6C]">{area.title}</h3><p className="line-clamp-2 text-sm text-[#5b6780]">{area.desc}</p><p className="mt-1 text-xs text-[#B58A43]">{area.casos.length} casos · Orden {area.order} · {area.visible ? "Visible" : "Oculta"}</p></div>
       <div className="flex flex-wrap gap-2"><button type="button" disabled={busy || index === 0} onClick={() => move(index, -1)} aria-label={`Subir ${area.title}`} className="min-h-10 min-w-10 rounded border border-[#d5dbe4] text-[#173B6C] disabled:opacity-40">↑</button><button type="button" disabled={busy || index === areas.length - 1} onClick={() => move(index, 1)} aria-label={`Bajar ${area.title}`} className="min-h-10 min-w-10 rounded border border-[#d5dbe4] text-[#173B6C] disabled:opacity-40">↓</button><button type="button" disabled={busy} onClick={() => toggle(area)} className="min-h-10 rounded border border-[#d5dbe4] px-3 text-xs text-[#173B6C]">{area.visible ? "Ocultar" : "Publicar"}</button><button type="button" disabled={busy} onClick={() => startEdit(area)} className="min-h-10 rounded border border-[#B58A43] px-3 text-xs text-[#173B6C]">Editar</button><button type="button" disabled={busy} onClick={() => remove(area)} className="min-h-10 rounded border border-red-200 px-3 text-xs text-red-800">Eliminar</button></div>
     </article>)}</div>}
     {editingId !== null && <div className="rounded border border-[#d5dbe4] bg-white p-4 shadow-sm sm:p-6">
@@ -104,7 +98,7 @@ export default function AreasSection() {
           <fieldset><legend className="mb-2 text-xs font-medium text-[#173B6C]">Ícono</legend><div className="grid grid-cols-2 gap-2 sm:grid-cols-5">{ICONS.map(({ key, name, icon }) => <button type="button" key={key} aria-pressed={form.icon === key} onClick={() => setForm({ ...form, icon: key })} className={`flex min-h-16 flex-col items-center justify-center gap-1 rounded border px-2 text-xs ${form.icon === key ? "border-[#B58A43] bg-[#FAF8F5]" : "border-[#d5dbe4]"}`}><span className="text-[#B58A43]">{icon}</span><span className="text-[#173B6C]">{name}</span></button>)}</div></fieldset>
           <div className="grid grid-cols-2 gap-3"><label className="text-xs font-medium text-[#173B6C]">Orden<input type="number" min={0} max={10000} className={inputClass} value={form.order} onChange={(event) => setForm({ ...form, order: Number(event.target.value) })} /></label><label className="flex min-h-11 items-center gap-2 pt-5 text-sm text-[#173B6C]"><input type="checkbox" checked={form.visible} onChange={(event) => setForm({ ...form, visible: event.target.checked })} /> Visible en landing</label></div>
         </div>
-        <div className="flex min-h-48 flex-col gap-4 bg-[#173B6C] p-5 text-[#FAF8F5]"><div className="text-[#B58A43]">{ICONS.find(({ key }) => key === form.icon)?.icon}</div><h4 className="font-serif text-xl">{form.title || "Nombre del área"}</h4><p className="text-xs leading-relaxed text-white/70">{form.desc || "La descripción se verá aquí."}</p><p className="mt-auto border-t border-[#B58A43]/30 pt-3 text-xs text-[#B58A43]">Ver casos comunes →</p></div>
+        <div className="flex min-h-48 flex-col gap-4 bg-[#173B6C] p-5 text-[#FAF8F5]"><div className="text-[#B58A43]">{AREA_ICONS[form.icon].icon}</div><h4 className="font-serif text-xl">{form.title || "Nombre del área"}</h4><p className="text-xs leading-relaxed text-white/70">{form.desc || "La descripción se verá aquí."}</p><p className="mt-auto border-t border-[#B58A43]/30 pt-3 text-xs text-[#B58A43]">{form.casos.length ? "Ver casos comunes" : "Ver especialidad"} →</p></div>
       </div>
       <div className="mt-7 border-t border-[#e0e3e8] pt-5"><div className="mb-3 flex flex-wrap items-center justify-between gap-2"><div><h4 className="font-serif text-xl text-[#173B6C]">Casos comunes</h4><p className="text-xs text-[#5b6780]">Los textos se mantienen editables; no se agregaron afirmaciones jurídicas.</p></div><button type="button" disabled={Boolean(caseDraft)} onClick={() => setCaseDraft({ q: "", a: "" })} className="min-h-10 rounded border border-[#B58A43] px-3 text-sm text-[#173B6C] disabled:opacity-50">+ Agregar caso</button></div>
         {form.casos.length === 0 && !caseDraft && <p className="rounded bg-[#FAF8F5] p-4 text-sm text-[#5b6780]">No hay casos comunes. Podés agregarlos cuando el Estudio tenga textos aprobados.</p>}

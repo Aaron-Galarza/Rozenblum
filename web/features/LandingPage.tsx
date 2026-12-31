@@ -3,7 +3,8 @@
 import { useEffect, useId, useState } from "react";
 import { areaPath, coursePath, navigation } from "../lib/public-links";
 import type { CourseDTO, CourseDetailDTO, HomeContentDTO, PracticeAreaDTO } from "@rozenblum/shared";
-import { IconArrowUpRight, IconBriefcase, IconBuilding, IconClose, IconDoc, IconExternal, IconFamily, IconInstagram, IconMail, IconMapPin, IconPhone, IconShield, IconWhatsApp } from "../components/icons";
+import { IconArrowUpRight, IconClose, IconExternal, IconInstagram, IconMail, IconMapPin, IconPhone, IconWhatsApp } from "../components/icons";
+import { AREA_ICONS } from "../components/icons/practice-areas";
 import SocialNetworks from "./SocialNetworks";
 import LandingFooter from "../components/layout/LandingFooter";
 import { ApiClientError, apiFetch, errorMessage } from "../lib/api";
@@ -11,15 +12,6 @@ import { useModalA11y } from "../lib/use-modal-a11y";
 import BrandLogo from "../components/ui/BrandLogo";
 import { optimizedImage, responsiveImageSet } from "../lib/images";
 import { INSTITUTIONAL } from "../lib/institutional";
-
-
-const AREA_ICONS = {
-  briefcase: <IconBriefcase />,
-  family: <IconFamily />,
-  shield: <IconShield />,
-  doc: <IconDoc />,
-  building: <IconBuilding />,
-};
 
 function Modal({ area, onClose }: { area: PracticeAreaDTO; onClose: () => void }) {
   const titleId = useId();
@@ -255,21 +247,25 @@ export default function LandingPage({ initialHome, initialCourses, initialFeatur
             <h2 className="text-balance text-3xl font-light sm:text-4xl lg:text-5xl" style={{ color: "#173B6C", fontFamily: "'Cormorant Garamond', serif" }}>Áreas de Práctica</h2>
             <p className="mt-3 text-sm leading-relaxed max-w-lg" style={{ color: "#173B6C", opacity: 0.65 }}>Equipos especializados con profundo conocimiento de la jurisprudencia nacional y provincial.</p>
           </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
-            {contentError && <p role="alert" className="mb-6 text-sm" style={{ color: "#72132C" }}>No se pudo cargar el contenido: {contentError}</p>}
+          {contentError && <p role="alert" className="mb-6 text-sm" style={{ color: "#72132C" }}>No se pudo cargar el contenido: {contentError}</p>}
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5">
             {practiceAreas.map((area) => (
-              <div key={area.id} className="group flex min-w-0 flex-col gap-4 p-5 transition-all duration-300 hover:-translate-y-1 hover:shadow-2xl sm:gap-5 sm:p-7" style={{ backgroundColor: "#173B6C" }}>
-                <div style={{ color: "#B58A43" }} className="transition-transform duration-300 group-hover:scale-110">{AREA_ICONS[area.icon]}</div>
+              <div key={area.id} className="group flex min-w-0 flex-col gap-4 p-5 transition-all duration-300 hover:-translate-y-1 hover:shadow-2xl sm:gap-5 sm:p-6 lg:p-4 xl:p-6 [overflow-wrap:anywhere]" style={{ backgroundColor: "#173B6C" }}>
+                <div style={{ color: "#B58A43" }} className="transition-transform duration-300 group-hover:scale-110">{AREA_ICONS[area.icon].icon}</div>
                 <div className="flex-1 space-y-2">
                   <h3 className="text-xl font-medium leading-snug" style={{ color: "#FAF8F5", fontFamily: "'Cormorant Garamond', serif" }}><a href={areaPath(area)} className="underline decoration-gold/70 underline-offset-4 hover:decoration-white">{area.title}</a></h3>
                   <p className="text-sm leading-relaxed" style={{ color: "rgba(250,248,245,0.78)" }}>{area.desc}</p>
                 </div>
                 <div className="mt-auto">
                   <div className="h-px mb-4" style={{ backgroundColor: "rgba(181,138,67,0.3)" }} />
+                  {area.casos.length === 0 ? (
+                    <a href={areaPath(area)} className="flex min-h-11 items-center text-xs font-medium tracking-wide text-[#B58A43] hover:underline">Ver especialidad →</a>
+                  ) : (
                   <button onClick={() => setActiveModal(area)} aria-haspopup="dialog" aria-label={`Ver casos comunes de ${area.title}`} className="flex min-h-11 items-center gap-1.5 text-left text-xs font-medium tracking-wide hover:gap-2.5 transition-all duration-200" style={{ color: "#B58A43" }}>
                     Ver casos comunes
                     <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" className="w-3.5 h-3.5"><path d="M3 8h10M9 4l4 4-4 4" /></svg>
                   </button>
+                  )}
                 </div>
               </div>
             ))}
